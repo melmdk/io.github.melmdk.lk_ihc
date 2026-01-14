@@ -1,0 +1,565 @@
+{
+  "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
+  "id": "io.github.melmdk.lk_ihc",
+  "version": "1.0.0",
+  "compatibility": ">=12.4.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "brandColor": "#1E3A5F",
+  "name": {
+    "en": "LK IHC Control"
+  },
+  "description": {
+    "en": "Control your LK IHC (Intelligent House Control) installation with Homey. Supports lights, switches, and sensors via the IHC Controller."
+  },
+  "category": [
+    "lights",
+    "appliances"
+  ],
+  "tags": {
+    "en": [
+      "ihc",
+      "lk",
+      "elko",
+      "intelligent house control",
+      "home automation",
+      "lights",
+      "dimmers",
+      "switches",
+      "sensors"
+    ]
+  },
+  "permissions": [],
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png",
+    "xlarge": "/assets/images/xlarge.png"
+  },
+  "author": {
+    "name": "Martin Lindberg Mogensen",
+    "email": "martin@melm.dk"
+  },
+  "contributors": {
+    "developers": [
+      {
+        "name": "Martin Lindberg Mogensen",
+        "email": "martin@melm.dk"
+      }
+    ]
+  },
+  "support": "mailto:martin@melm.dk",
+  "homeyCommunityTopicId": 0,
+  "api": {
+    "testConnection": {
+      "method": "POST",
+      "path": "/test-connection"
+    }
+  },
+  "drivers": [
+    {
+      "name": {
+        "en": "Binary Sensor"
+      },
+      "class": "sensor",
+      "capabilities": [
+        "alarm_contact"
+      ],
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "images": {
+        "small": "/drivers/binary-sensor/assets/images/small.png",
+        "large": "/drivers/binary-sensor/assets/images/large.png",
+        "xlarge": "/drivers/binary-sensor/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure",
+          "template": "login_credentials",
+          "options": {
+            "title": {
+              "en": "IHC Controller"
+            },
+            "usernameLabel": {
+              "en": "Username"
+            },
+            "usernamePlaceholder": {
+              "en": "admin"
+            },
+            "passwordLabel": {
+              "en": "Password"
+            },
+            "passwordPlaceholder": {
+              "en": "password"
+            }
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "IHC Settings"
+          },
+          "children": [
+            {
+              "id": "resourceId",
+              "type": "number",
+              "label": {
+                "en": "Resource ID"
+              },
+              "hint": {
+                "en": "The IHC resource ID for this sensor"
+              },
+              "value": 0
+            },
+            {
+              "id": "sensorType",
+              "type": "dropdown",
+              "label": {
+                "en": "Sensor Type"
+              },
+              "hint": {
+                "en": "The type of binary sensor"
+              },
+              "value": "contact",
+              "values": [
+                {
+                  "id": "contact",
+                  "label": {
+                    "en": "Door/Window Contact"
+                  }
+                },
+                {
+                  "id": "motion",
+                  "label": {
+                    "en": "Motion Sensor"
+                  }
+                },
+                {
+                  "id": "smoke",
+                  "label": {
+                    "en": "Smoke Detector"
+                  }
+                },
+                {
+                  "id": "water",
+                  "label": {
+                    "en": "Water/Leak Sensor"
+                  }
+                },
+                {
+                  "id": "generic",
+                  "label": {
+                    "en": "Generic (Button/Input)"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "inverting",
+              "type": "checkbox",
+              "label": {
+                "en": "Invert value"
+              },
+              "hint": {
+                "en": "Invert the boolean value (for normally closed contacts)"
+              },
+              "value": false
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Polling"
+          },
+          "children": [
+            {
+              "id": "pollingInterval",
+              "type": "number",
+              "label": {
+                "en": "Polling interval (seconds)"
+              },
+              "hint": {
+                "en": "How often to sync state from controller"
+              },
+              "value": 30,
+              "min": 5,
+              "max": 300
+            }
+          ]
+        }
+      ],
+      "id": "binary-sensor"
+    },
+    {
+      "name": {
+        "en": "Light"
+      },
+      "class": "light",
+      "capabilities": [
+        "onoff",
+        "dim"
+      ],
+      "capabilitiesOptions": {
+        "dim": {
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "images": {
+        "small": "/drivers/light/assets/images/small.png",
+        "large": "/drivers/light/assets/images/large.png",
+        "xlarge": "/drivers/light/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure",
+          "template": "login_credentials",
+          "options": {
+            "title": {
+              "en": "IHC Controller"
+            },
+            "usernameLabel": {
+              "en": "Username"
+            },
+            "usernamePlaceholder": {
+              "en": "admin"
+            },
+            "passwordLabel": {
+              "en": "Password"
+            },
+            "passwordPlaceholder": {
+              "en": "password"
+            }
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "IHC Settings"
+          },
+          "children": [
+            {
+              "id": "resourceId",
+              "type": "number",
+              "label": {
+                "en": "Resource ID"
+              },
+              "hint": {
+                "en": "The IHC resource ID for this light"
+              },
+              "value": 0
+            },
+            {
+              "id": "dimmable",
+              "type": "checkbox",
+              "label": {
+                "en": "Dimmable"
+              },
+              "hint": {
+                "en": "Enable if this light supports dimming"
+              },
+              "value": true
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Polling"
+          },
+          "children": [
+            {
+              "id": "pollingInterval",
+              "type": "number",
+              "label": {
+                "en": "Polling interval (seconds)"
+              },
+              "hint": {
+                "en": "How often to sync state from controller"
+              },
+              "value": 30,
+              "min": 5,
+              "max": 300
+            }
+          ]
+        }
+      ],
+      "id": "light"
+    },
+    {
+      "name": {
+        "en": "Sensor"
+      },
+      "class": "sensor",
+      "capabilities": [
+        "measure_temperature"
+      ],
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "images": {
+        "small": "/drivers/sensor/assets/images/small.png",
+        "large": "/drivers/sensor/assets/images/large.png",
+        "xlarge": "/drivers/sensor/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure",
+          "template": "login_credentials",
+          "options": {
+            "title": {
+              "en": "IHC Controller"
+            },
+            "usernameLabel": {
+              "en": "Username"
+            },
+            "usernamePlaceholder": {
+              "en": "admin"
+            },
+            "passwordLabel": {
+              "en": "Password"
+            },
+            "passwordPlaceholder": {
+              "en": "password"
+            }
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "IHC Settings"
+          },
+          "children": [
+            {
+              "id": "resourceId",
+              "type": "number",
+              "label": {
+                "en": "Resource ID"
+              },
+              "hint": {
+                "en": "The IHC resource ID for this sensor"
+              },
+              "value": 0
+            },
+            {
+              "id": "sensorType",
+              "type": "dropdown",
+              "label": {
+                "en": "Sensor Type"
+              },
+              "hint": {
+                "en": "The type of sensor measurement"
+              },
+              "value": "temperature",
+              "values": [
+                {
+                  "id": "temperature",
+                  "label": {
+                    "en": "Temperature"
+                  }
+                },
+                {
+                  "id": "humidity",
+                  "label": {
+                    "en": "Humidity"
+                  }
+                },
+                {
+                  "id": "luminance",
+                  "label": {
+                    "en": "Light Level (Lux)"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Polling"
+          },
+          "children": [
+            {
+              "id": "pollingInterval",
+              "type": "number",
+              "label": {
+                "en": "Polling interval (seconds)"
+              },
+              "hint": {
+                "en": "How often to sync state from controller"
+              },
+              "value": 30,
+              "min": 5,
+              "max": 300
+            }
+          ]
+        }
+      ],
+      "id": "sensor"
+    },
+    {
+      "name": {
+        "en": "Switch"
+      },
+      "class": "socket",
+      "capabilities": [
+        "onoff"
+      ],
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "images": {
+        "small": "/drivers/switch/assets/images/small.png",
+        "large": "/drivers/switch/assets/images/large.png",
+        "xlarge": "/drivers/switch/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure",
+          "template": "login_credentials",
+          "options": {
+            "title": {
+              "en": "IHC Controller"
+            },
+            "usernameLabel": {
+              "en": "Username"
+            },
+            "usernamePlaceholder": {
+              "en": "admin"
+            },
+            "passwordLabel": {
+              "en": "Password"
+            },
+            "passwordPlaceholder": {
+              "en": "password"
+            }
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "IHC Settings"
+          },
+          "children": [
+            {
+              "id": "resourceId",
+              "type": "number",
+              "label": {
+                "en": "Resource ID"
+              },
+              "hint": {
+                "en": "The IHC resource ID for this switch"
+              },
+              "value": 0
+            },
+            {
+              "id": "usePulse",
+              "type": "checkbox",
+              "label": {
+                "en": "Use pulse mode"
+              },
+              "hint": {
+                "en": "Enable for momentary switches (sends pulse instead of toggle)"
+              },
+              "value": false
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Polling"
+          },
+          "children": [
+            {
+              "id": "pollingInterval",
+              "type": "number",
+              "label": {
+                "en": "Polling interval (seconds)"
+              },
+              "hint": {
+                "en": "How often to sync state from controller"
+              },
+              "value": 30,
+              "min": 5,
+              "max": 300
+            }
+          ]
+        }
+      ],
+      "id": "switch"
+    }
+  ]
+}

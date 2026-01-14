@@ -1,0 +1,19 @@
+{
+  "settings": {
+    "controllerUrl": "Controller URL",
+    "username": "Username",
+    "password": "Password",
+    "testConnection": "Test Connection",
+    "saveSettings": "Save Settings"
+  },
+  "errors": {
+    "notConnected": "Not connected to IHC controller",
+    "connectionFailed": "Connection to IHC controller failed",
+    "resourceNotConfigured": "Resource ID not configured",
+    "failedToSetState": "Failed to set device state"
+  },
+  "pairing": {
+    "title": "IHC Controller",
+    "enterCredentials": "Enter your IHC controller credentials"
+  }
+}

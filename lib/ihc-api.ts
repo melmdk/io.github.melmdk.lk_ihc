@@ -1,0 +1,399 @@
+'use strict';
+
+import * as http from 'http';
+import * as https from 'https';
+import { parseStringPromise } from 'xml2js';
+import { ENDPOINTS, NAMESPACES, DEFAULTS, RETRY_STATUS_CODES } from './constants';
+import type { IhcConfig, IhcValue, ResourceChange, SystemInfo } from './ihc-types';
+
+/**
+ * IHC Controller SOAP API Client
+ */
+export class IhcApi {
+  private config: IhcConfig | null = null;
+  private cookies: string[] = [];
+  private authenticated = false;
+
+  /**
+   * Build SOAP envelope
+   */
+  private buildSoapEnvelope(body: string): string {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="${NAMESPACES.SOAP_ENV}"
+  xmlns:xsd="${NAMESPACES.XSD}"
+  xmlns:xsi="${NAMESPACES.XSI}">
+  <s:Body>${body}</s:Body>
+</s:Envelope>`;
+  }
+
+  /**
+   * Build value XML based on type
+   */
+  private buildValueXml(value: IhcValue): string {
+    const ns = NAMESPACES.UTCS_VALUES;
+    switch (value.type) {
+      case 'boolean':
+        return `<value xsi:type="a:WSBooleanValue" xmlns:a="${ns}"><a:value>${value.value}</a:value></value>`;
+      case 'integer':
+        return `<value xsi:type="a:WSIntegerValue" xmlns:a="${ns}"><a:integer>${value.value}</a:integer></value>`;
+      case 'float':
+        return `<value xsi:type="a:WSFloatingPointValue" xmlns:a="${ns}"><a:floatingPointValue>${value.value.toFixed(2)}</a:floatingPointValue></value>`;
+      case 'enum':
+        return `<value xsi:type="a:WSEnumValue" xmlns:a="${ns}"><a:definitionTypeID>${value.definitionTypeID}</a:definitionTypeID><a:enumValueID>${value.enumValueID}</a:enumValueID><a:enumName>${value.enumName}</a:enumName></value>`;
+      default:
+        throw new Error(`Unknown value type: ${(value as IhcValue).type}`);
+    }
+  }
+
+  /**
+   * Make HTTP request to IHC controller
+   */
+  private async request(endpoint: string, action: string, body: string, retries: number = DEFAULTS.RETRY_ATTEMPTS): Promise<string> {
+    if (!this.config) {
+      throw new Error('IHC API not configured');
+    }
+
+    const url = new URL(this.config.url);
+    const isHttps = url.protocol === 'https:';
+    const client = isHttps ? https : http;
+
+    const options: http.RequestOptions = {
+      hostname: url.hostname,
+      port: url.port || (isHttps ? 443 : 80),
+      path: endpoint,
+      method: 'POST',
+      headers: {
+        'Host': url.host,
+        'Content-Type': 'text/xml; charset=UTF-8',
+        'Content-Length': Buffer.byteLength(body),
+        'Cache-Control': 'no-cache',
+        'SOAPAction': action,
+        ...(this.cookies.length > 0 && { Cookie: this.cookies.join('; ') }),
+      },
+      timeout: DEFAULTS.REQUEST_TIMEOUT,
+    };
+
+    return new Promise((resolve, reject) => {
+      const req = client.request(options, (res) => {
+        // Store cookies from response
+        const setCookies = res.headers['set-cookie'];
+        if (setCookies) {
+          this.cookies = setCookies.map((c) => c.split(';')[0]);
+        }
+
+        // Check for retry-able status codes
+        if (res.statusCode && RETRY_STATUS_CODES.includes(res.statusCode) && retries > 0) {
+          setTimeout(() => {
+            this.request(endpoint, action, body, retries - 1).then(resolve).catch(reject);
+          }, DEFAULTS.RETRY_DELAY);
+          return;
+        }
+
+        if (res.statusCode !== 200) {
+          reject(new Error(`HTTP ${res.statusCode}: ${res.statusMessage}`));
+          return;
+        }
+
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => resolve(data));
+      });
+
+      req.on('error', reject);
+      req.on('timeout', () => {
+        req.destroy();
+        reject(new Error('Request timeout'));
+      });
+
+      req.write(body);
+      req.end();
+    });
+  }
+
+  /**
+   * Parse SOAP response and extract body content
+   */
+  private async parseSoapResponse(xml: string): Promise<any> {
+    const result = await parseStringPromise(xml, {
+      explicitArray: false,
+      ignoreAttrs: true, // Ignore attributes for simpler parsing
+      tagNameProcessors: [(name) => name.replace(/^.*:/, '')], // Remove namespace prefixes
+    });
+    return result?.Envelope?.Body;
+  }
+
+  /**
+   * Configure the API client
+   */
+  configure(config: IhcConfig): void {
+    this.config = config;
+    this.cookies = [];
+    this.authenticated = false;
+  }
+
+  /**
+   * Check if authenticated
+   */
+  isAuthenticated(): boolean {
+    return this.authenticated;
+  }
+
+  /**
+   * Authenticate with IHC controller
+   */
+  async authenticate(): Promise<boolean> {
+    if (!this.config) {
+      throw new Error('IHC API not configured');
+    }
+
+    const body = this.buildSoapEnvelope(`
+    <authenticate1 xmlns="${NAMESPACES.UTCS}" xmlns:i="${NAMESPACES.XSI}">
+      <password>${this.escapeXml(this.config.password)}</password>
+      <username>${this.escapeXml(this.config.username)}</username>
+      <application>${DEFAULTS.APPLICATION_NAME}</application>
+    </authenticate1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.AUTHENTICATION, 'authenticate', body);
+      const parsed = await this.parseSoapResponse(response);
+      this.authenticated = parsed?.authenticate2?.loginWasSuccessful === 'true';
+      return this.authenticated;
+    } catch (error) {
+      this.authenticated = false;
+      throw error;
+    }
+  }
+
+  /**
+   * Escape XML special characters
+   */
+  private escapeXml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  /**
+   * Get single resource value
+   */
+  async getResourceValue(resourceId: number): Promise<IhcValue | null> {
+    const body = this.buildSoapEnvelope(`
+    <getRuntimeValue1 xmlns="${NAMESPACES.UTCS}">
+      <resourceID>${resourceId}</resourceID>
+      <typeString />
+    </getRuntimeValue1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValue', body);
+      const parsed = await this.parseSoapResponse(response);
+      return this.parseResourceValue(parsed?.getRuntimeValue2?.value);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get multiple resource values
+   */
+  async getResourceValues(resourceIds: number[]): Promise<Map<number, IhcValue>> {
+    const results = new Map<number, IhcValue>();
+
+    const resourceIdXml = resourceIds.map((id) => `<arrayItem>${id}</arrayItem>`).join('');
+    const body = this.buildSoapEnvelope(`
+    <getRuntimeValues1 xmlns="${NAMESPACES.UTCS}">
+      <resourceIDArray>${resourceIdXml}</resourceIDArray>
+      <typeString />
+    </getRuntimeValues1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValues', body);
+      const parsed = await this.parseSoapResponse(response);
+      const values = parsed?.getRuntimeValues2?.arrayItem;
+
+      if (Array.isArray(values)) {
+        for (const item of values) {
+          const id = parseInt(item?.resourceID, 10);
+          const value = this.parseResourceValue(item?.value);
+          if (!isNaN(id) && value) {
+            results.set(id, value);
+          }
+        }
+      } else if (values) {
+        const id = parseInt(values?.resourceID, 10);
+        const value = this.parseResourceValue(values?.value);
+        if (!isNaN(id) && value) {
+          results.set(id, value);
+        }
+      }
+    } catch {
+      // Return empty map on error
+    }
+
+    return results;
+  }
+
+  /**
+   * Parse resource value from XML response
+   * Detects type based on which fields are present
+   */
+  private parseResourceValue(valueNode: any): IhcValue | null {
+    if (!valueNode) return null;
+
+    // Detect type based on field presence
+    if (valueNode.integer !== undefined) {
+      return { type: 'integer', value: parseInt(valueNode.integer, 10) };
+    }
+
+    if (valueNode.floatingPointValue !== undefined) {
+      return { type: 'float', value: parseFloat(valueNode.floatingPointValue) };
+    }
+
+    if (valueNode.enumName !== undefined) {
+      return {
+        type: 'enum',
+        definitionTypeID: parseInt(valueNode.definitionTypeID, 10),
+        enumValueID: parseInt(valueNode.enumValueID, 10),
+        enumName: valueNode.enumName,
+      };
+    }
+
+    // Boolean values have a 'value' field
+    if (valueNode.value !== undefined) {
+      const val = valueNode.value;
+      return { type: 'boolean', value: val === 'true' || val === true };
+    }
+
+    return null;
+  }
+
+  /**
+   * Set resource value
+   */
+  async setResourceValue(resourceId: number, value: IhcValue): Promise<boolean> {
+    const valueXml = this.buildValueXml(value);
+    const body = this.buildSoapEnvelope(`
+    <setResourceValue1 xmlns="${NAMESPACES.UTCS}" xmlns:i="${NAMESPACES.XSI}">
+      ${valueXml}
+      <typeString />
+      <resourceID>${resourceId}</resourceID>
+      <isValueRuntime>true</isValueRuntime>
+    </setResourceValue1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'setResourceValue', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parsed?.setResourceValue2 === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Pulse a boolean resource (set true, wait, set false)
+   */
+  async pulseResource(resourceId: number, durationMs = 100): Promise<boolean> {
+    const success = await this.setResourceValue(resourceId, { type: 'boolean', value: true });
+    if (!success) return false;
+
+    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    return this.setResourceValue(resourceId, { type: 'boolean', value: false });
+  }
+
+  /**
+   * Enable runtime value notifications for resources
+   */
+  async enableNotifications(resourceIds: number[]): Promise<boolean> {
+    const resourceIdXml = resourceIds.map((id) => `<arrayItem>${id}</arrayItem>`).join('');
+    const body = this.buildSoapEnvelope(`
+    <enableRuntimeValueNotifications1 xmlns="${NAMESPACES.UTCS}">
+      <arrayOfResourceIds>${resourceIdXml}</arrayOfResourceIds>
+    </enableRuntimeValueNotifications1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'enableRuntimeValueNotifications', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parsed?.enableRuntimeValueNotifications2 === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Wait for resource value changes (long-polling)
+   */
+  async waitForChanges(timeoutSeconds = DEFAULTS.NOTIFICATION_TIMEOUT): Promise<ResourceChange[] | null> {
+    const body = this.buildSoapEnvelope(`
+    <waitForResourceValueChanges1 xmlns="${NAMESPACES.UTCS}">
+      <waitTimeoutInSeconds>${timeoutSeconds}</waitTimeoutInSeconds>
+    </waitForResourceValueChanges1>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'waitForResourceValueChanges', body);
+      const parsed = await this.parseSoapResponse(response);
+      const changes: ResourceChange[] = [];
+
+      const items = parsed?.waitForResourceValueChanges2?.arrayItem;
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const resourceId = parseInt(item?.resourceID, 10);
+          const value = this.parseResourceValue(item?.value);
+          if (!isNaN(resourceId) && value) {
+            changes.push({ resourceId, value });
+          }
+        }
+      } else if (items) {
+        const resourceId = parseInt(items?.resourceID, 10);
+        const value = this.parseResourceValue(items?.value);
+        if (!isNaN(resourceId) && value) {
+          changes.push({ resourceId, value });
+        }
+      }
+
+      return changes;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get system information
+   */
+  async getSystemInfo(): Promise<SystemInfo | null> {
+    const body = this.buildSoapEnvelope(`
+    <getSystemInfo1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONFIGURATION, 'getSystemInfo', body);
+      const parsed = await this.parseSoapResponse(response);
+      const info = parsed?.getSystemInfo2;
+
+      if (!info) return null;
+
+      return {
+        serialNumber: info.serialNumber || '',
+        brand: info.brand || '',
+        version: info.version || '',
+        hwRevision: info.hwRevision || '',
+        swDate: info.swDate || '',
+        uptime: info.uptime || '',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Test connection to controller
+   */
+  async testConnection(): Promise<boolean> {
+    try {
+      const info = await this.getSystemInfo();
+      return info !== null;
+    } catch {
+      return false;
+    }
+  }
+}

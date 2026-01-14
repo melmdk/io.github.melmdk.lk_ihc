@@ -1,0 +1,107 @@
+{
+  "name": {
+    "en": "Switch"
+  },
+  "class": "socket",
+  "capabilities": [
+    "onoff"
+  ],
+  "platforms": [
+    "local"
+  ],
+  "connectivity": [
+    "lan"
+  ],
+  "images": {
+    "small": "/drivers/switch/assets/images/small.png",
+    "large": "/drivers/switch/assets/images/large.png",
+    "xlarge": "/drivers/switch/assets/images/xlarge.png"
+  },
+  "pair": [
+    {
+      "id": "configure",
+      "template": "login_credentials",
+      "options": {
+        "title": {
+          "en": "IHC Controller"
+        },
+        "usernameLabel": {
+          "en": "Username"
+        },
+        "usernamePlaceholder": {
+          "en": "admin"
+        },
+        "passwordLabel": {
+          "en": "Password"
+        },
+        "passwordPlaceholder": {
+          "en": "password"
+        }
+      }
+    },
+    {
+      "id": "list_devices",
+      "template": "list_devices",
+      "navigation": {
+        "next": "add_devices"
+      }
+    },
+    {
+      "id": "add_devices",
+      "template": "add_devices"
+    }
+  ],
+  "settings": [
+    {
+      "type": "group",
+      "label": {
+        "en": "IHC Settings"
+      },
+      "children": [
+        {
+          "id": "resourceId",
+          "type": "number",
+          "label": {
+            "en": "Resource ID"
+          },
+          "hint": {
+            "en": "The IHC resource ID for this switch"
+          },
+          "value": 0
+        },
+        {
+          "id": "usePulse",
+          "type": "checkbox",
+          "label": {
+            "en": "Use pulse mode"
+          },
+          "hint": {
+            "en": "Enable for momentary switches (sends pulse instead of toggle)"
+          },
+          "value": false
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "label": {
+        "en": "Polling"
+      },
+      "children": [
+        {
+          "id": "pollingInterval",
+          "type": "number",
+          "label": {
+            "en": "Polling interval (seconds)"
+          },
+          "hint": {
+            "en": "How often to sync state from controller"
+          },
+          "value": 30,
+          "min": 5,
+          "max": 300
+        }
+      ]
+    }
+  ]
+}

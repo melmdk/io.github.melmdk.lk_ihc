@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LK IHC Control Settings</title>
+  <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 20px;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.5em;
+      margin-bottom: 20px;
+      color: #1E3A5F;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="number"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    input:focus {
+      outline: none;
+      border-color: #1E3A5F;
+    }
+    button {
+      background-color: #1E3A5F;
+      color: white;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-right: 10px;
+    }
+    button:hover {
+      background-color: #2a4d7a;
+    }
+    button:disabled {
+      background-color: #ccc;
+      cursor: not-allowed;
+    }
+    .button-secondary {
+      background-color: #666;
+    }
+    .button-secondary:hover {
+      background-color: #888;
+    }
+    .status {
+      margin-top: 20px;
+      padding: 10px;
+      border-radius: 4px;
+    }
+    .status-success {
+      background-color: #d4edda;
+      color: #155724;
+    }
+    .status-error {
+      background-color: #f8d7da;
+      color: #721c24;
+    }
+    .status-info {
+      background-color: #d1ecf1;
+      color: #0c5460;
+    }
+    .hint {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>IHC Controller Settings</h1>
+
+  <div class="form-group">
+    <label for="controllerUrl">Controller URL</label>
+    <input type="text" id="controllerUrl" placeholder="http://192.168.1.x">
+    <div class="hint">The IP address or hostname of your IHC controller (e.g., http://192.168.1.100)</div>
+  </div>
+
+  <div class="form-group">
+    <label for="username">Username</label>
+    <input type="text" id="username" placeholder="admin">
+  </div>
+
+  <div class="form-group">
+    <label for="password">Password</label>
+    <input type="password" id="password" placeholder="password">
+  </div>
+
+  <div class="form-group">
+    <button id="testBtn">Test Connection</button>
+    <button id="saveBtn" class="button-secondary">Save Settings</button>
+  </div>
+
+  <div id="status" class="status" style="display: none;"></div>
+
+  <script>
+    function onHomeyReady(Homey) {
+      Homey.ready();
+
+      const controllerUrlInput = document.getElementById('controllerUrl');
+      const usernameInput = document.getElementById('username');
+      const passwordInput = document.getElementById('password');
+      const testBtn = document.getElementById('testBtn');
+      const saveBtn = document.getElementById('saveBtn');
+      const statusDiv = document.getElementById('status');
+
+      // Load saved settings
+      Homey.get('controllerUrl').then(value => {
+        if (value) controllerUrlInput.value = value;
+      });
+      Homey.get('username').then(value => {
+        if (value) usernameInput.value = value;
+      });
+      Homey.get('password').then(value => {
+        if (value) passwordInput.value = value;
+      });
+
+      function showStatus(message, type) {
+        statusDiv.textContent = message;
+        statusDiv.className = 'status status-' + type;
+        statusDiv.style.display = 'block';
+      }
+
+      saveBtn.addEventListener('click', async () => {
+        const url = controllerUrlInput.value.trim();
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+
+        if (!url) {
+          showStatus('Please enter a controller URL', 'error');
+          return;
+        }
+
+        try {
+          await Homey.set('controllerUrl', url);
+          await Homey.set('username', username);
+          await Homey.set('password', password);
+          showStatus('Settings saved successfully', 'success');
+        } catch (err) {
+          showStatus('Failed to save settings: ' + err.message, 'error');
+        }
+      });
+
+      testBtn.addEventListener('click', async () => {
+        const url = controllerUrlInput.value.trim();
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+
+        if (!url) {
+          showStatus('Please enter a controller URL', 'error');
+          return;
+        }
+
+        testBtn.disabled = true;
+        showStatus('Testing connection...', 'info');
+
+        try {
+          const result = await Homey.api('POST', '/test-connection', {
+            url,
+            username,
+            password
+          });
+
+          if (result.success) {
+            showStatus('Connection successful! Controller: ' + (result.info?.brand || 'IHC') + ' v' + (result.info?.version || 'unknown'), 'success');
+          } else {
+            showStatus('Connection failed: ' + (result.error || 'Unknown error'), 'error');
+          }
+        } catch (err) {
+          showStatus('Connection test failed: ' + err.message, 'error');
+        } finally {
+          testBtn.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>
