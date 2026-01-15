@@ -11,7 +11,7 @@
     "en": "LK IHC Control"
   },
   "description": {
-    "en": "Control your LK IHC (Intelligent House Control) installation with Homey. Supports lights, switches, and sensors via the IHC Controller."
+    "en": "Native integration for LK IHC (Intelligent House Control) systems. Control dimmable lights, switches, and monitor sensors through your IHC Controller. Features automatic device discovery, real-time state updates, and full Flow support."
   },
   "category": [
     "lights",
