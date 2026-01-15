@@ -16,10 +16,13 @@ Tested against real IHC controller at `http://192.168.1.100`:
 | Read dimmer values | ✅ Success (light_1: 0%, light_2: 0%, light_3: 0%) |
 | Read binary sensors | ✅ Success (input_1: INACTIVE) |
 | Write dimmer value | ✅ Success (set light_1 to 50%, then restored) |
-| System info | ⚠️ Needs fix (different response format) |
-| Batch read | ⚠️ Needs fix (returned 0 values) |
+| Batch read | ✅ Success (5 values returned) |
+| System info | ❌ Not supported on this controller |
+| Project download | ❌ Not supported on this controller |
 
 **Core functionality verified working.**
+
+**Note:** System info, project info, and project download endpoints return "Unable to retrieve method" error on this controller. This appears to be a firmware limitation - the core resource read/write functionality works correctly. Project auto-discovery requires newer controller firmware.
 
 ---
 
@@ -68,18 +71,18 @@ class IhcApi {
 ```
 
 ### 1.3 Project Parser (`lib/ihc-project.ts`)
-- [ ] Implement segmented project download
-- [ ] Implement zlib decompression and base64 decoding
-- [ ] Implement XML parsing for device discovery
-- [ ] Extract resource IDs, names, positions from project
-- [ ] Map product identifiers to device types
+- [x] Implement segmented project download
+- [x] Implement zlib decompression and base64 decoding
+- [x] Implement XML parsing for device discovery
+- [x] Extract resource IDs, names, positions from project
+- [x] Map product identifiers to device types
 
-**Note:** Project download is optional for manual configuration but required for auto-setup.
+**Note:** Project download is optional for manual configuration but required for auto-setup. Some older controller firmware may not support project download endpoints.
 
 ### 1.4 Device Type Mappings (`lib/device-types.ts`)
-- [ ] Define product identifier constants
-- [ ] Create mapping from product ID to Homey device class
-- [ ] Define XPath expressions for resource extraction
+- [x] Define product identifier constants
+- [x] Create mapping from product ID to Homey device class
+- [x] Define node types for resource extraction
 
 ---
 

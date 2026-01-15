@@ -197,16 +197,14 @@ export class IhcApi {
 
   /**
    * Get multiple resource values
+   * Note: arrayItem elements go directly inside getRuntimeValues1, no wrapper element
    */
   async getResourceValues(resourceIds: number[]): Promise<Map<number, IhcValue>> {
     const results = new Map<number, IhcValue>();
 
     const resourceIdXml = resourceIds.map((id) => `<arrayItem>${id}</arrayItem>`).join('');
     const body = this.buildSoapEnvelope(`
-    <getRuntimeValues1 xmlns="${NAMESPACES.UTCS}">
-      <resourceIDArray>${resourceIdXml}</resourceIDArray>
-      <typeString />
-    </getRuntimeValues1>`);
+    <getRuntimeValues1 xmlns="${NAMESPACES.UTCS}">${resourceIdXml}</getRuntimeValues1>`);
 
     try {
       const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValues', body);
@@ -368,7 +366,8 @@ export class IhcApi {
     try {
       const response = await this.request(ENDPOINTS.CONFIGURATION, 'getSystemInfo', body);
       const parsed = await this.parseSoapResponse(response);
-      const info = parsed?.getSystemInfo2;
+      // Response element has same name as request element (getSystemInfo1)
+      const info = parsed?.getSystemInfo1;
 
       if (!info) return null;
 
@@ -394,6 +393,95 @@ export class IhcApi {
       return info !== null;
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Get project info (version, revision, etc.)
+   */
+  async getProjectInfo(): Promise<{ projectMajorRevision: number; projectMinorRevision: number } | null> {
+    const body = this.buildSoapEnvelope(`
+    <getProjectInfo1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONTROLLER, 'getProjectInfo', body);
+      const parsed = await this.parseSoapResponse(response);
+      const info = parsed?.getProjectInfo1;
+
+      if (!info) return null;
+
+      return {
+        projectMajorRevision: parseInt(info.projectMajorRevision, 10) || 0,
+        projectMinorRevision: parseInt(info.projectMinorRevision, 10) || 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get number of project segments
+   */
+  async getProjectNumberOfSegments(): Promise<number> {
+    const body = this.buildSoapEnvelope(`
+    <getIHCProjectNumberOfSegments1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProjectNumberOfSegments', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parseInt(parsed?.getIHCProjectNumberOfSegments1, 10) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Get a single project segment (base64 encoded, compressed)
+   */
+  async getProjectSegment(segment: number, majorRevision: number, minorRevision: number): Promise<string | null> {
+    const body = this.buildSoapEnvelope(`
+    <getIHCProjectSegment1 xmlns="${NAMESPACES.UTCS}">${segment}</getIHCProjectSegment1>
+    <getIHCProjectSegment2 xmlns="${NAMESPACES.UTCS}">${majorRevision}</getIHCProjectSegment2>
+    <getIHCProjectSegment3 xmlns="${NAMESPACES.UTCS}">${minorRevision}</getIHCProjectSegment3>`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProjectSegment', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parsed?.getIHCProjectSegment4?.data || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get complete project in a single request (base64 encoded, compressed)
+   */
+  async getProject(): Promise<string | null> {
+    const body = this.buildSoapEnvelope(`
+    <getIHCProject1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProject', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parsed?.getIHCProject1?.data || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get controller state
+   */
+  async getState(): Promise<string | null> {
+    const body = this.buildSoapEnvelope(`
+    <getState1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      const response = await this.request(ENDPOINTS.CONTROLLER, 'getState', body);
+      const parsed = await this.parseSoapResponse(response);
+      return parsed?.getState1 || null;
+    } catch {
+      return null;
     }
   }
 }

@@ -5,6 +5,7 @@
  */
 
 import { IhcApi } from './lib/ihc-api';
+import { IhcProjectParser, groupDevicesByClass } from './lib/ihc-project';
 
 const CONFIG = {
   url: 'http://192.168.1.100',
@@ -158,6 +159,66 @@ async function runTests() {
     console.log('  ✓ Restored');
   } catch (error: any) {
     console.log(`✗ Write test error: ${error.message}`);
+  }
+  console.log('');
+
+  // Test 7: Project Info
+  console.log('TEST 7: Project Info');
+  console.log('-'.repeat(40));
+  try {
+    const projectInfo = await api.getProjectInfo();
+    if (projectInfo) {
+      console.log(`✓ Project Major Revision: ${projectInfo.projectMajorRevision}`);
+      console.log(`  Project Minor Revision: ${projectInfo.projectMinorRevision}`);
+    } else {
+      console.log('✗ Failed to get project info');
+    }
+
+    const numSegments = await api.getProjectNumberOfSegments();
+    console.log(`  Number of segments: ${numSegments}`);
+
+    const state = await api.getState();
+    console.log(`  Controller state: ${state || 'N/A'}`);
+  } catch (error: any) {
+    console.log(`✗ Project info error: ${error.message}`);
+  }
+  console.log('');
+
+  // Test 8: Project Download & Device Discovery
+  console.log('TEST 8: Project Download & Device Discovery');
+  console.log('-'.repeat(40));
+  try {
+    const parser = new IhcProjectParser(api);
+    console.log('  Downloading project...');
+    const projectXml = await parser.downloadProject();
+
+    if (projectXml) {
+      console.log(`✓ Project downloaded (${projectXml.length} bytes)`);
+      console.log('  Parsing for devices...');
+
+      const devices = await parser.discoverDevices(projectXml);
+      console.log(`✓ Found ${devices.length} devices`);
+
+      const grouped = groupDevicesByClass(devices);
+      console.log(`  - Lights: ${grouped.light.length}`);
+      console.log(`  - Switches: ${grouped.switch.length}`);
+      console.log(`  - Binary sensors: ${grouped.binary_sensor.length}`);
+      console.log(`  - Sensors: ${grouped.sensor.length}`);
+
+      // Show first few devices of each type
+      for (const [deviceClass, devs] of Object.entries(grouped)) {
+        if (devs.length > 0) {
+          console.log(`\n  ${deviceClass} devices (first 3):`);
+          for (const dev of devs.slice(0, 3)) {
+            console.log(`    - ${dev.name} (ID: ${dev.ihcId}, Group: ${dev.group})`);
+          }
+        }
+      }
+    } else {
+      console.log('✗ Failed to download project');
+    }
+  } catch (error: any) {
+    console.log(`✗ Project discovery error: ${error.message}`);
   }
   console.log('');
 
