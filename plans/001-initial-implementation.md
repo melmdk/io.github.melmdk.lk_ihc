@@ -104,7 +104,7 @@ class IhcApi {
 ### 2.2 Manual Device Addition
 - [x] Create device list view for discovered devices
 - [x] Support manual resource ID entry
-- [ ] Validate resource ID exists on controller (optional enhancement)
+- [x] Validate resource ID exists on controller
 
 ---
 

@@ -530,4 +530,21 @@ export class IhcApi {
       return null;
     }
   }
+
+  /**
+   * Validate that a resource ID exists on the controller
+   * Returns true if the resource exists and can be read
+   */
+  async validateResourceId(resourceId: number): Promise<boolean> {
+    if (!resourceId || resourceId <= 0) {
+      return false;
+    }
+
+    try {
+      const value = await this.getResourceValue(resourceId);
+      return value !== null;
+    } catch {
+      return false;
+    }
+  }
 }

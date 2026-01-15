@@ -113,9 +113,19 @@ class SwitchDevice extends Homey.Device {
   }): Promise<string | void> {
     if (changedKeys.includes('resourceId')) {
       const app = this.homey.app as any;
+      const newResourceId = newSettings.resourceId as number;
+
+      // Validate resource ID exists on controller
+      if (app.api?.isAuthenticated()) {
+        const isValid = await app.api.validateResourceId(newResourceId);
+        if (!isValid) {
+          throw new Error(`Resource ID ${newResourceId} not found on controller`);
+        }
+      }
+
       // Re-register with new resource ID
       app.unregisterDevice(this.getData().id);
-      this.resourceId = newSettings.resourceId as number;
+      this.resourceId = newResourceId;
       app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
       await this.syncState();
     }
