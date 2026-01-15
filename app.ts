@@ -11,6 +11,51 @@ class IhcApp extends Homey.App {
   async onInit() {
     this.api = new IhcApi();
     this.log('LK IHC Control app initialized');
+
+    // Register flow card actions
+    this.registerFlowActions();
+  }
+
+  /**
+   * Register flow card action handlers
+   */
+  private registerFlowActions(): void {
+    // Set brightness action
+    const setBrightnessAction = this.homey.flow.getActionCard('set_brightness');
+    setBrightnessAction.registerRunListener(async (args) => {
+      const device = args.device;
+      const brightness = args.brightness / 100; // Convert 0-100 to 0-1
+      await device.setCapabilityValue('dim', brightness);
+      return true;
+    });
+
+    // Pulse resource action
+    const pulseResourceAction = this.homey.flow.getActionCard('pulse_resource');
+    pulseResourceAction.registerRunListener(async (args) => {
+      const resourceId = args.resourceId;
+      const duration = args.duration;
+
+      if (!this.api.isAuthenticated()) {
+        throw new Error('Not connected to IHC controller');
+      }
+
+      return this.api.pulseResource(resourceId, duration);
+    });
+
+    // Set resource value action
+    const setResourceValueAction = this.homey.flow.getActionCard('set_resource_value');
+    setResourceValueAction.registerRunListener(async (args) => {
+      const resourceId = args.resourceId;
+      const value = args.value;
+
+      if (!this.api.isAuthenticated()) {
+        throw new Error('Not connected to IHC controller');
+      }
+
+      return this.api.setResourceValue(resourceId, { type: 'integer', value });
+    });
+
+    this.log('Flow actions registered');
   }
 
   /**

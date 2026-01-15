@@ -1,0 +1,27 @@
+{
+  "title": {
+    "en": "Set brightness"
+  },
+  "titleFormatted": {
+    "en": "Set brightness to [[brightness]]%"
+  },
+  "hint": {
+    "en": "Set the brightness of a dimmable light"
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=light"
+    },
+    {
+      "type": "range",
+      "name": "brightness",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "label": "%",
+      "labelDecimals": 0
+    }
+  ]
+}

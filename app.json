@@ -57,6 +57,108 @@
       "path": "/test-connection"
     }
   },
+  "flow": {
+    "actions": [
+      {
+        "title": {
+          "en": "Pulse IHC resource"
+        },
+        "titleFormatted": {
+          "en": "Pulse IHC resource [[resourceId]] for [[duration]] ms"
+        },
+        "hint": {
+          "en": "Send a momentary pulse to an IHC resource (set true, wait, set false)"
+        },
+        "args": [
+          {
+            "type": "number",
+            "name": "resourceId",
+            "title": {
+              "en": "Resource ID"
+            },
+            "placeholder": {
+              "en": "e.g. 123456"
+            }
+          },
+          {
+            "type": "range",
+            "name": "duration",
+            "title": {
+              "en": "Duration"
+            },
+            "min": 50,
+            "max": 2000,
+            "step": 50,
+            "label": "ms",
+            "labelDecimals": 0
+          }
+        ],
+        "id": "pulse_resource"
+      },
+      {
+        "title": {
+          "en": "Set brightness"
+        },
+        "titleFormatted": {
+          "en": "Set brightness to [[brightness]]%"
+        },
+        "hint": {
+          "en": "Set the brightness of a dimmable light"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=light"
+          },
+          {
+            "type": "range",
+            "name": "brightness",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "label": "%",
+            "labelDecimals": 0
+          }
+        ],
+        "id": "set_brightness"
+      },
+      {
+        "title": {
+          "en": "Set IHC resource value"
+        },
+        "titleFormatted": {
+          "en": "Set IHC resource [[resourceId]] to [[value]]"
+        },
+        "hint": {
+          "en": "Set an IHC resource to a specific integer value (0-100 for dimmers, 0/1 for boolean)"
+        },
+        "args": [
+          {
+            "type": "number",
+            "name": "resourceId",
+            "title": {
+              "en": "Resource ID"
+            },
+            "placeholder": {
+              "en": "e.g. 123456"
+            }
+          },
+          {
+            "type": "number",
+            "name": "value",
+            "title": {
+              "en": "Value"
+            },
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        ],
+        "id": "set_resource_value"
+      }
+    ]
+  },
   "drivers": [
     {
       "name": {

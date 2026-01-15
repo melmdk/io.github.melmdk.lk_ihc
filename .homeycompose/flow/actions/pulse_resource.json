@@ -1,0 +1,35 @@
+{
+  "title": {
+    "en": "Pulse IHC resource"
+  },
+  "titleFormatted": {
+    "en": "Pulse IHC resource [[resourceId]] for [[duration]] ms"
+  },
+  "hint": {
+    "en": "Send a momentary pulse to an IHC resource (set true, wait, set false)"
+  },
+  "args": [
+    {
+      "type": "number",
+      "name": "resourceId",
+      "title": {
+        "en": "Resource ID"
+      },
+      "placeholder": {
+        "en": "e.g. 123456"
+      }
+    },
+    {
+      "type": "range",
+      "name": "duration",
+      "title": {
+        "en": "Duration"
+      },
+      "min": 50,
+      "max": 2000,
+      "step": 50,
+      "label": "ms",
+      "labelDecimals": 0
+    }
+  ]
+}
