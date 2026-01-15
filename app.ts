@@ -2,7 +2,7 @@
 
 import Homey from 'homey';
 import { IhcApi } from './lib/ihc-api';
-import type { IhcConfig, IhcValue } from './lib/ihc-types';
+import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
 type DeviceUpdateCallback = (value: IhcValue) => void;
@@ -16,6 +16,9 @@ class IhcApp extends Homey.App {
   public api!: IhcApi;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private batchPollTimer: NodeJS.Timeout | null = null;
+  private notificationLoopRunning = false;
+  private notificationLoopShouldStop = false;
+  private notificationsEnabled = false;
   private registeredDevices = new Map<string, RegisteredDevice>();
   private batchPollInterval = DEFAULTS.POLLING_INTERVAL;
 
@@ -29,28 +32,158 @@ class IhcApp extends Homey.App {
   }
 
   /**
-   * Register a device for batch polling
+   * Register a device for updates
    */
   registerDevice(deviceId: string, resourceId: number, callback: DeviceUpdateCallback): void {
+    const isNewResource = ![...this.registeredDevices.values()].some((d) => d.resourceId === resourceId);
     this.registeredDevices.set(deviceId, { resourceId, callback });
-    this.log(`Registered device ${deviceId} for batch polling (resource: ${resourceId})`);
+    this.log(`Registered device ${deviceId} for updates (resource: ${resourceId})`);
 
-    // Start batch polling if not already running and we have devices
+    // Start notification loop if authenticated and not running
+    if (this.api.isAuthenticated() && !this.notificationLoopRunning) {
+      this.startNotificationLoop();
+    } else if (isNewResource && this.notificationsEnabled) {
+      // Re-enable notifications with new resource
+      this.enableNotificationsForAllDevices();
+    }
+
+    // Start batch polling as fallback if not already running
     if (!this.batchPollTimer && this.registeredDevices.size > 0) {
       this.startBatchPolling();
     }
   }
 
   /**
-   * Unregister a device from batch polling
+   * Unregister a device from updates
    */
   unregisterDevice(deviceId: string): void {
     this.registeredDevices.delete(deviceId);
-    this.log(`Unregistered device ${deviceId} from batch polling`);
+    this.log(`Unregistered device ${deviceId} from updates`);
 
-    // Stop batch polling if no more devices
+    // Stop everything if no more devices
     if (this.registeredDevices.size === 0) {
       this.stopBatchPolling();
+      this.stopNotificationLoop();
+    }
+  }
+
+  /**
+   * Enable notifications for all registered resource IDs
+   */
+  private async enableNotificationsForAllDevices(): Promise<boolean> {
+    const resourceIds = [...new Set([...this.registeredDevices.values()].map((d) => d.resourceId))];
+    if (resourceIds.length === 0) return false;
+
+    try {
+      const success = await this.api.enableNotifications(resourceIds);
+      this.notificationsEnabled = success;
+      if (success) {
+        this.log(`Enabled notifications for ${resourceIds.length} resources`);
+      } else {
+        this.error('Failed to enable notifications');
+      }
+      return success;
+    } catch (error) {
+      this.error('Error enabling notifications:', error);
+      this.notificationsEnabled = false;
+      return false;
+    }
+  }
+
+  /**
+   * Start the notification loop for real-time updates
+   */
+  async startNotificationLoop(): Promise<void> {
+    if (this.notificationLoopRunning) {
+      return;
+    }
+
+    if (!this.api.isAuthenticated() || this.registeredDevices.size === 0) {
+      return;
+    }
+
+    this.notificationLoopRunning = true;
+    this.notificationLoopShouldStop = false;
+    this.log('Starting notification loop for real-time updates');
+
+    // Enable notifications for all registered resources
+    const enabled = await this.enableNotificationsForAllDevices();
+    if (!enabled) {
+      this.log('Notifications not available, relying on batch polling');
+      this.notificationLoopRunning = false;
+      return;
+    }
+
+    // Run notification loop
+    this.runNotificationLoop();
+  }
+
+  /**
+   * Run the notification loop (long-polling)
+   */
+  private async runNotificationLoop(): Promise<void> {
+    let consecutiveErrors = 0;
+    const maxErrors = 5;
+
+    while (!this.notificationLoopShouldStop && this.registeredDevices.size > 0) {
+      try {
+        // Wait for changes (this blocks until changes occur or timeout)
+        const changes = await this.api.waitForChanges();
+
+        if (this.notificationLoopShouldStop) break;
+
+        if (changes && changes.length > 0) {
+          consecutiveErrors = 0;
+          this.dispatchChangesToDevices(changes);
+        }
+      } catch (error) {
+        consecutiveErrors++;
+        this.error(`Notification loop error (${consecutiveErrors}/${maxErrors}):`, error);
+
+        if (consecutiveErrors >= maxErrors) {
+          this.log('Too many notification errors, stopping loop');
+          break;
+        }
+
+        // Wait before retrying
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+
+        // Try to re-enable notifications
+        if (!this.notificationLoopShouldStop) {
+          await this.enableNotificationsForAllDevices();
+        }
+      }
+    }
+
+    this.notificationLoopRunning = false;
+    this.notificationsEnabled = false;
+    this.log('Notification loop stopped');
+  }
+
+  /**
+   * Dispatch resource changes to registered devices
+   */
+  private dispatchChangesToDevices(changes: ResourceChange[]): void {
+    for (const change of changes) {
+      for (const [deviceId, device] of this.registeredDevices) {
+        if (device.resourceId === change.resourceId) {
+          try {
+            device.callback(change.value);
+          } catch (error) {
+            this.error(`Error dispatching change to device ${deviceId}:`, error);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Stop the notification loop
+   */
+  stopNotificationLoop(): void {
+    if (this.notificationLoopRunning) {
+      this.log('Stopping notification loop');
+      this.notificationLoopShouldStop = true;
     }
   }
 
@@ -219,6 +352,11 @@ class IhcApp extends Homey.App {
       if (success) {
         this.log(`Connected to IHC controller at ${config.url}`);
         this.stopReconnect();
+
+        // Start notification loop if we have registered devices
+        if (this.registeredDevices.size > 0 && !this.notificationLoopRunning) {
+          this.startNotificationLoop();
+        }
       }
       return success;
     } catch (error) {
@@ -255,6 +393,7 @@ class IhcApp extends Homey.App {
   async onUninit() {
     this.stopReconnect();
     this.stopBatchPolling();
+    this.stopNotificationLoop();
   }
 }
 

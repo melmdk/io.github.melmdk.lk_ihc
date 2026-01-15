@@ -211,8 +211,8 @@ class LightDevice extends Homey.Device {
 ### 4.2 Event-Driven Updates (Optional Enhancement)
 - [x] Implement `enableRuntimeValueNotifications()` (API method ready)
 - [x] Implement long-polling with `waitForResourceValueChanges()` (API method ready)
-- [ ] Background notification handler in app.ts
-- [ ] Dispatch updates to relevant devices
+- [x] Background notification handler in app.ts
+- [x] Dispatch updates to relevant devices
 
 ---
 

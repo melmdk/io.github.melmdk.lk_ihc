@@ -373,7 +373,7 @@ export class IhcApi {
   /**
    * Wait for resource value changes (long-polling)
    */
-  async waitForChanges(timeoutSeconds = DEFAULTS.NOTIFICATION_TIMEOUT): Promise<ResourceChange[] | null> {
+  async waitForChanges(timeoutSeconds: number = DEFAULTS.NOTIFICATION_TIMEOUT): Promise<ResourceChange[] | null> {
     const body = this.buildSoapEnvelope(`
     <waitForResourceValueChanges1 xmlns="${NAMESPACES.UTCS}">
       <waitTimeoutInSeconds>${timeoutSeconds}</waitTimeoutInSeconds>
