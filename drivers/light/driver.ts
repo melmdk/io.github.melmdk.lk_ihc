@@ -1,7 +1,7 @@
 'use strict';
 
 import Homey from 'homey';
-import type { IhcDeviceData } from '../../lib/ihc-types';
+import { IhcProjectParser, groupDevicesByClass, type DiscoveredDevice } from '../../lib/ihc-project';
 
 interface PairSession {
   setHandler(event: string, handler: (...args: any[]) => Promise<any>): void;
@@ -17,6 +17,7 @@ class LightDriver extends Homey.Driver {
   private controllerUrl = '';
   private username = '';
   private password = '';
+  private discoveredLights: DiscoveredDevice[] = [];
 
   async onInit() {
     this.log('Light driver initialized');
@@ -31,7 +32,6 @@ class LightDriver extends Homey.Driver {
       this.controllerUrl = this.homey.settings.get('controllerUrl') || '';
 
       if (!this.controllerUrl) {
-        // For now, we'll use a default - in production this should be configurable
         throw new Error('Please configure controller URL in app settings first');
       }
 
@@ -47,15 +47,43 @@ class LightDriver extends Homey.Driver {
         // Save credentials for future use
         this.homey.settings.set('username', this.username);
         this.homey.settings.set('password', this.password);
+
+        // Discover devices from project
+        try {
+          this.log('Discovering lights from IHC project...');
+          const parser = new IhcProjectParser(app.api);
+          const allDevices = await parser.discoverDevices();
+          const grouped = groupDevicesByClass(allDevices);
+          this.discoveredLights = grouped.light;
+          this.log(`Found ${this.discoveredLights.length} lights`);
+        } catch (error) {
+          this.error('Failed to discover devices:', error);
+          this.discoveredLights = [];
+        }
       }
 
       return connected;
     });
 
     session.setHandler('list_devices', async () => {
-      // For manual setup, return an empty list and let user add via "Add manually"
-      // In future, this could parse IHC project and discover devices
-      return [];
+      // Return discovered lights as Homey devices
+      return this.discoveredLights.map((device) => ({
+        name: device.name || `Light ${device.ihcId}`,
+        data: {
+          id: `ihc-light-${device.ihcId}`,
+          resourceId: device.ihcId,
+        },
+        settings: {
+          resourceId: device.ihcId,
+          dimmable: device.dimmable !== false,
+        },
+        store: {
+          group: device.group,
+          position: device.position,
+          note: device.note,
+          model: device.model,
+        },
+      }));
     });
 
     session.setHandler('showView', async (viewId: string) => {

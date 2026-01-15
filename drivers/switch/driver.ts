@@ -1,6 +1,7 @@
 'use strict';
 
 import Homey from 'homey';
+import { IhcProjectParser, groupDevicesByClass, type DiscoveredDevice } from '../../lib/ihc-project';
 
 interface PairSession {
   setHandler(event: string, handler: (...args: any[]) => Promise<any>): void;
@@ -16,6 +17,7 @@ class SwitchDriver extends Homey.Driver {
   private controllerUrl = '';
   private username = '';
   private password = '';
+  private discoveredSwitches: DiscoveredDevice[] = [];
 
   async onInit() {
     this.log('Switch driver initialized');
@@ -42,13 +44,41 @@ class SwitchDriver extends Homey.Driver {
       if (connected) {
         this.homey.settings.set('username', this.username);
         this.homey.settings.set('password', this.password);
+
+        // Discover devices from project
+        try {
+          this.log('Discovering switches from IHC project...');
+          const parser = new IhcProjectParser(app.api);
+          const allDevices = await parser.discoverDevices();
+          const grouped = groupDevicesByClass(allDevices);
+          this.discoveredSwitches = grouped.switch;
+          this.log(`Found ${this.discoveredSwitches.length} switches`);
+        } catch (error) {
+          this.error('Failed to discover devices:', error);
+          this.discoveredSwitches = [];
+        }
       }
 
       return connected;
     });
 
     session.setHandler('list_devices', async () => {
-      return [];
+      return this.discoveredSwitches.map((device) => ({
+        name: device.name || `Switch ${device.ihcId}`,
+        data: {
+          id: `ihc-switch-${device.ihcId}`,
+          resourceId: device.ihcId,
+        },
+        settings: {
+          resourceId: device.ihcId,
+        },
+        store: {
+          group: device.group,
+          position: device.position,
+          note: device.note,
+          model: device.model,
+        },
+      }));
     });
   }
 

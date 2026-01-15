@@ -1,6 +1,7 @@
 'use strict';
 
 import Homey from 'homey';
+import { IhcProjectParser, groupDevicesByClass, type DiscoveredDevice } from '../../lib/ihc-project';
 
 interface PairSession {
   setHandler(event: string, handler: (...args: any[]) => Promise<any>): void;
@@ -16,6 +17,7 @@ class SensorDriver extends Homey.Driver {
   private controllerUrl = '';
   private username = '';
   private password = '';
+  private discoveredSensors: DiscoveredDevice[] = [];
 
   async onInit() {
     this.log('Sensor driver initialized');
@@ -42,13 +44,42 @@ class SensorDriver extends Homey.Driver {
       if (connected) {
         this.homey.settings.set('username', this.username);
         this.homey.settings.set('password', this.password);
+
+        // Discover devices from project
+        try {
+          this.log('Discovering sensors from IHC project...');
+          const parser = new IhcProjectParser(app.api);
+          const allDevices = await parser.discoverDevices();
+          const grouped = groupDevicesByClass(allDevices);
+          this.discoveredSensors = grouped.sensor;
+          this.log(`Found ${this.discoveredSensors.length} sensors`);
+        } catch (error) {
+          this.error('Failed to discover devices:', error);
+          this.discoveredSensors = [];
+        }
       }
 
       return connected;
     });
 
     session.setHandler('list_devices', async () => {
-      return [];
+      return this.discoveredSensors.map((device) => ({
+        name: device.name || `Sensor ${device.ihcId}`,
+        data: {
+          id: `ihc-sensor-${device.ihcId}`,
+          resourceId: device.ihcId,
+        },
+        settings: {
+          resourceId: device.ihcId,
+          sensorType: device.measureType || 'temperature',
+        },
+        store: {
+          group: device.group,
+          position: device.position,
+          note: device.note,
+          model: device.model,
+        },
+      }));
     });
   }
 
