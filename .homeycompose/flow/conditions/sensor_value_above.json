@@ -1,0 +1,28 @@
+{
+  "title": {
+    "en": "Sensor value is above"
+  },
+  "titleFormatted": {
+    "en": "Sensor value is above [[value]]"
+  },
+  "hint": {
+    "en": "Check if a sensor value is above a threshold"
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=sensor"
+    },
+    {
+      "type": "number",
+      "name": "value",
+      "title": {
+        "en": "Value"
+      },
+      "placeholder": {
+        "en": "e.g. 20"
+      }
+    }
+  ]
+}

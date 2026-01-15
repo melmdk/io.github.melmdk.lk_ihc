@@ -1,7 +1,7 @@
 'use strict';
 
 import Homey from 'homey';
-import type { IhcDeviceData, SensorSettings, IhcValue } from '../../lib/ihc-types';
+import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
 type SensorType = 'temperature' | 'humidity' | 'luminance';
 
@@ -12,7 +12,6 @@ const CAPABILITY_MAP: Record<SensorType, string> = {
 };
 
 class SensorDevice extends Homey.Device {
-  private pollingTimer: NodeJS.Timeout | null = null;
   private resourceId = 0;
   private sensorType: SensorType = 'temperature';
 
@@ -28,10 +27,54 @@ class SensorDevice extends Homey.Device {
 
     await this.setupCapability();
 
-    this.startPolling();
+    // Register for batch polling
+    const app = this.homey.app as any;
+    app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
+
+    // Initial state sync
     await this.syncState();
 
     this.log(`Sensor initialized: ${this.getName()} (resource: ${this.resourceId}, type: ${this.sensorType})`);
+  }
+
+  /**
+   * Handle batch update from app
+   */
+  private async onBatchUpdate(value: IhcValue): Promise<void> {
+    try {
+      await this.setAvailable();
+      await this.updateFromValue(value);
+    } catch (error) {
+      this.error('Failed to handle batch update:', error);
+    }
+  }
+
+  /**
+   * Update capability from IHC value
+   */
+  private async updateFromValue(value: IhcValue): Promise<void> {
+    let numericValue: number;
+
+    if (value.type === 'float') {
+      numericValue = value.value;
+    } else if (value.type === 'integer') {
+      numericValue = value.value;
+    } else {
+      this.error('Unexpected value type for sensor:', value.type);
+      return;
+    }
+
+    // Round to reasonable precision
+    if (this.sensorType === 'temperature') {
+      numericValue = Math.round(numericValue * 10) / 10;
+    } else if (this.sensorType === 'humidity') {
+      numericValue = Math.round(numericValue);
+    } else if (this.sensorType === 'luminance') {
+      numericValue = Math.round(numericValue);
+    }
+
+    const capability = CAPABILITY_MAP[this.sensorType];
+    await this.setCapabilityValue(capability, numericValue).catch(this.error);
   }
 
   /**
@@ -53,22 +96,9 @@ class SensorDevice extends Homey.Device {
     }
   }
 
-  private startPolling(): void {
-    this.stopPolling();
-    const interval = (this.getSetting('pollingInterval') || 30) * 1000;
-
-    this.pollingTimer = this.homey.setInterval(async () => {
-      await this.syncState();
-    }, interval);
-  }
-
-  private stopPolling(): void {
-    if (this.pollingTimer) {
-      this.homey.clearInterval(this.pollingTimer);
-      this.pollingTimer = null;
-    }
-  }
-
+  /**
+   * Sync state from IHC controller
+   */
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
 
@@ -86,29 +116,7 @@ class SensorDevice extends Homey.Device {
       }
 
       await this.setAvailable();
-
-      let numericValue: number;
-
-      if (value.type === 'float') {
-        numericValue = value.value;
-      } else if (value.type === 'integer') {
-        numericValue = value.value;
-      } else {
-        this.error('Unexpected value type for sensor:', value.type);
-        return;
-      }
-
-      // Round to reasonable precision
-      if (this.sensorType === 'temperature') {
-        numericValue = Math.round(numericValue * 10) / 10;
-      } else if (this.sensorType === 'humidity') {
-        numericValue = Math.round(numericValue);
-      } else if (this.sensorType === 'luminance') {
-        numericValue = Math.round(numericValue);
-      }
-
-      const capability = CAPABILITY_MAP[this.sensorType];
-      await this.setCapabilityValue(capability, numericValue).catch(this.error);
+      await this.updateFromValue(value);
     } catch (error) {
       this.error('Failed to sync state:', error);
       this.setUnavailable('Connection error');
@@ -120,12 +128,12 @@ class SensorDevice extends Homey.Device {
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];
   }): Promise<string | void> {
-    if (changedKeys.includes('pollingInterval')) {
-      this.startPolling();
-    }
-
     if (changedKeys.includes('resourceId')) {
+      const app = this.homey.app as any;
+      // Re-register with new resource ID
+      app.unregisterDevice(this.getData().id);
       this.resourceId = newSettings.resourceId as number;
+      app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
       await this.syncState();
     }
 
@@ -137,7 +145,8 @@ class SensorDevice extends Homey.Device {
   }
 
   async onDeleted() {
-    this.stopPolling();
+    const app = this.homey.app as any;
+    app.unregisterDevice(this.getData().id);
     this.log(`Sensor deleted: ${this.getName()}`);
   }
 }

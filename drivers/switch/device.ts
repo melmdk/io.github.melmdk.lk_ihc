@@ -3,16 +3,10 @@
 import Homey from 'homey';
 import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
-interface SwitchSettings {
-  resourceId: number;
-  usePulse: boolean;
-  pollingInterval: number;
-}
-
 class SwitchDevice extends Homey.Device {
-  private pollingTimer: NodeJS.Timeout | null = null;
   private resourceId = 0;
   private usePulse = false;
+  private lastOnState: boolean | null = null;
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
@@ -26,10 +20,36 @@ class SwitchDevice extends Homey.Device {
 
     this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
 
-    this.startPolling();
+    // Register for batch polling
+    const app = this.homey.app as any;
+    app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
+
+    // Initial state sync
     await this.syncState();
 
     this.log(`Switch device initialized: ${this.getName()} (resource: ${this.resourceId})`);
+  }
+
+  /**
+   * Handle batch update from app
+   */
+  private async onBatchUpdate(value: IhcValue): Promise<void> {
+    try {
+      await this.setAvailable();
+      if (value.type === 'boolean') {
+        const isOn = value.value;
+        await this.setCapabilityValue('onoff', isOn).catch(this.error);
+
+        // Fire triggers on state change
+        if (this.lastOnState !== null && this.lastOnState !== isOn) {
+          const triggerCard = isOn ? 'switch_turned_on' : 'switch_turned_off';
+          this.homey.flow.getDeviceTriggerCard(triggerCard).trigger(this).catch(this.error);
+        }
+        this.lastOnState = isOn;
+      }
+    } catch (error) {
+      this.error('Failed to handle batch update:', error);
+    }
   }
 
   private async onCapabilityOnOff(value: boolean): Promise<void> {
@@ -56,22 +76,9 @@ class SwitchDevice extends Homey.Device {
     }
   }
 
-  private startPolling(): void {
-    this.stopPolling();
-    const interval = (this.getSetting('pollingInterval') || 30) * 1000;
-
-    this.pollingTimer = this.homey.setInterval(async () => {
-      await this.syncState();
-    }, interval);
-  }
-
-  private stopPolling(): void {
-    if (this.pollingTimer) {
-      this.homey.clearInterval(this.pollingTimer);
-      this.pollingTimer = null;
-    }
-  }
-
+  /**
+   * Sync state from IHC controller
+   */
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
 
@@ -104,12 +111,12 @@ class SwitchDevice extends Homey.Device {
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];
   }): Promise<string | void> {
-    if (changedKeys.includes('pollingInterval')) {
-      this.startPolling();
-    }
-
     if (changedKeys.includes('resourceId')) {
+      const app = this.homey.app as any;
+      // Re-register with new resource ID
+      app.unregisterDevice(this.getData().id);
       this.resourceId = newSettings.resourceId as number;
+      app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
       await this.syncState();
     }
 
@@ -119,7 +126,8 @@ class SwitchDevice extends Homey.Device {
   }
 
   async onDeleted() {
-    this.stopPolling();
+    const app = this.homey.app as any;
+    app.unregisterDevice(this.getData().id);
     this.log(`Switch device deleted: ${this.getName()}`);
   }
 }

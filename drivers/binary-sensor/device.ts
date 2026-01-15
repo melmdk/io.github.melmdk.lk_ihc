@@ -1,7 +1,7 @@
 'use strict';
 
 import Homey from 'homey';
-import type { IhcDeviceData, BinarySensorSettings, IhcValue } from '../../lib/ihc-types';
+import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
 type SensorType = 'contact' | 'motion' | 'smoke' | 'water' | 'generic';
 
@@ -14,10 +14,10 @@ const CAPABILITY_MAP: Record<SensorType, string> = {
 };
 
 class BinarySensorDevice extends Homey.Device {
-  private pollingTimer: NodeJS.Timeout | null = null;
   private resourceId = 0;
   private sensorType: SensorType = 'contact';
   private inverting = false;
+  private lastState: boolean | null = null;
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
@@ -33,10 +33,40 @@ class BinarySensorDevice extends Homey.Device {
     // Ensure correct capability for sensor type
     await this.setupCapability();
 
-    this.startPolling();
+    // Register for batch polling
+    const app = this.homey.app as any;
+    app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
+
+    // Initial state sync
     await this.syncState();
 
     this.log(`Binary sensor initialized: ${this.getName()} (resource: ${this.resourceId}, type: ${this.sensorType})`);
+  }
+
+  /**
+   * Handle batch update from app
+   */
+  private async onBatchUpdate(value: IhcValue): Promise<void> {
+    try {
+      await this.setAvailable();
+      if (value.type === 'boolean') {
+        let state = value.value;
+        if (this.inverting) {
+          state = !state;
+        }
+        const capability = CAPABILITY_MAP[this.sensorType];
+        await this.setCapabilityValue(capability, state).catch(this.error);
+
+        // Fire triggers on state change
+        if (this.lastState !== null && this.lastState !== state) {
+          const triggerCard = state ? 'binary_sensor_triggered' : 'binary_sensor_cleared';
+          this.homey.flow.getDeviceTriggerCard(triggerCard).trigger(this).catch(this.error);
+        }
+        this.lastState = state;
+      }
+    } catch (error) {
+      this.error('Failed to handle batch update:', error);
+    }
   }
 
   /**
@@ -58,22 +88,9 @@ class BinarySensorDevice extends Homey.Device {
     }
   }
 
-  private startPolling(): void {
-    this.stopPolling();
-    const interval = (this.getSetting('pollingInterval') || 30) * 1000;
-
-    this.pollingTimer = this.homey.setInterval(async () => {
-      await this.syncState();
-    }, interval);
-  }
-
-  private stopPolling(): void {
-    if (this.pollingTimer) {
-      this.homey.clearInterval(this.pollingTimer);
-      this.pollingTimer = null;
-    }
-  }
-
+  /**
+   * Sync state from IHC controller
+   */
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
 
@@ -112,12 +129,12 @@ class BinarySensorDevice extends Homey.Device {
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];
   }): Promise<string | void> {
-    if (changedKeys.includes('pollingInterval')) {
-      this.startPolling();
-    }
-
     if (changedKeys.includes('resourceId')) {
+      const app = this.homey.app as any;
+      // Re-register with new resource ID
+      app.unregisterDevice(this.getData().id);
       this.resourceId = newSettings.resourceId as number;
+      app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
       await this.syncState();
     }
 
@@ -134,7 +151,8 @@ class BinarySensorDevice extends Homey.Device {
   }
 
   async onDeleted() {
-    this.stopPolling();
+    const app = this.homey.app as any;
+    app.unregisterDevice(this.getData().id);
     this.log(`Binary sensor deleted: ${this.getName()}`);
   }
 }

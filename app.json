@@ -58,6 +58,210 @@
     }
   },
   "flow": {
+    "triggers": [
+      {
+        "title": {
+          "en": "Binary sensor cleared"
+        },
+        "titleFormatted": {
+          "en": "Binary sensor cleared"
+        },
+        "hint": {
+          "en": "Triggers when a binary sensor changes to inactive (off/closed/cleared)"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=binary-sensor"
+          }
+        ],
+        "id": "binary_sensor_cleared"
+      },
+      {
+        "title": {
+          "en": "Binary sensor triggered"
+        },
+        "titleFormatted": {
+          "en": "Binary sensor triggered"
+        },
+        "hint": {
+          "en": "Triggers when a binary sensor changes to active (on/open/detected)"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=binary-sensor"
+          }
+        ],
+        "id": "binary_sensor_triggered"
+      },
+      {
+        "title": {
+          "en": "Light turned off"
+        },
+        "titleFormatted": {
+          "en": "Light turned off"
+        },
+        "hint": {
+          "en": "Triggers when a light is turned off"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=light"
+          }
+        ],
+        "id": "light_turned_off"
+      },
+      {
+        "title": {
+          "en": "Light turned on"
+        },
+        "titleFormatted": {
+          "en": "Light turned on"
+        },
+        "hint": {
+          "en": "Triggers when a light is turned on"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=light"
+          }
+        ],
+        "id": "light_turned_on"
+      },
+      {
+        "title": {
+          "en": "Switch turned off"
+        },
+        "titleFormatted": {
+          "en": "Switch turned off"
+        },
+        "hint": {
+          "en": "Triggers when a switch is turned off"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=switch"
+          }
+        ],
+        "id": "switch_turned_off"
+      },
+      {
+        "title": {
+          "en": "Switch turned on"
+        },
+        "titleFormatted": {
+          "en": "Switch turned on"
+        },
+        "hint": {
+          "en": "Triggers when a switch is turned on"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=switch"
+          }
+        ],
+        "id": "switch_turned_on"
+      }
+    ],
+    "conditions": [
+      {
+        "title": {
+          "en": "Binary sensor is active"
+        },
+        "titleFormatted": {
+          "en": "Sensor is !{{active|inactive}}"
+        },
+        "hint": {
+          "en": "Check if a binary sensor is currently in active state"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=binary-sensor"
+          }
+        ],
+        "id": "binary_sensor_is_active"
+      },
+      {
+        "title": {
+          "en": "Light is on"
+        },
+        "titleFormatted": {
+          "en": "Light is !{{on|off}}"
+        },
+        "hint": {
+          "en": "Check if a light is currently on or off"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=light"
+          }
+        ],
+        "id": "light_is_on"
+      },
+      {
+        "title": {
+          "en": "Sensor value is above"
+        },
+        "titleFormatted": {
+          "en": "Sensor value is above [[value]]"
+        },
+        "hint": {
+          "en": "Check if a sensor value is above a threshold"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=sensor"
+          },
+          {
+            "type": "number",
+            "name": "value",
+            "title": {
+              "en": "Value"
+            },
+            "placeholder": {
+              "en": "e.g. 20"
+            }
+          }
+        ],
+        "id": "sensor_value_above"
+      },
+      {
+        "title": {
+          "en": "Switch is on"
+        },
+        "titleFormatted": {
+          "en": "Switch is !{{on|off}}"
+        },
+        "hint": {
+          "en": "Check if a switch is currently on or off"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=switch"
+          }
+        ],
+        "id": "switch_is_on"
+      }
+    ],
     "actions": [
       {
         "title": {

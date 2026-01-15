@@ -1,13 +1,12 @@
 'use strict';
 
 import Homey from 'homey';
-import type { IhcDeviceData, LightSettings, IhcValue } from '../../lib/ihc-types';
-import { DEFAULTS } from '../../lib/constants';
+import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
 class LightDevice extends Homey.Device {
-  private pollingTimer: NodeJS.Timeout | null = null;
   private resourceId = 0;
   private dimmable = true;
+  private lastOnState: boolean | null = null;
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
@@ -29,13 +28,26 @@ class LightDevice extends Homey.Device {
       await this.removeCapability('dim').catch(() => {});
     }
 
-    // Start polling
-    this.startPolling();
+    // Register for batch polling
+    const app = this.homey.app as any;
+    app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
 
     // Initial state sync
     await this.syncState();
 
     this.log(`Light device initialized: ${this.getName()} (resource: ${this.resourceId})`);
+  }
+
+  /**
+   * Handle batch update from app
+   */
+  private async onBatchUpdate(value: IhcValue): Promise<void> {
+    try {
+      await this.setAvailable();
+      await this.updateFromValue(value);
+    } catch (error) {
+      this.error('Failed to handle batch update:', error);
+    }
   }
 
   /**
@@ -96,29 +108,6 @@ class LightDevice extends Homey.Device {
   }
 
   /**
-   * Start polling for state changes
-   */
-  private startPolling(): void {
-    this.stopPolling();
-
-    const interval = (this.getSetting('pollingInterval') || 30) * 1000;
-
-    this.pollingTimer = this.homey.setInterval(async () => {
-      await this.syncState();
-    }, interval);
-  }
-
-  /**
-   * Stop polling
-   */
-  private stopPolling(): void {
-    if (this.pollingTimer) {
-      this.homey.clearInterval(this.pollingTimer);
-      this.pollingTimer = null;
-    }
-  }
-
-  /**
    * Sync state from IHC controller
    */
   private async syncState(): Promise<void> {
@@ -149,13 +138,26 @@ class LightDevice extends Homey.Device {
    * Update capabilities from IHC value
    */
   private async updateFromValue(value: IhcValue): Promise<void> {
+    let isOn: boolean;
+
     if (value.type === 'integer') {
       const brightness = value.value / 100;
+      isOn = value.value > 0;
       await this.setCapabilityValue('dim', brightness).catch(this.error);
-      await this.setCapabilityValue('onoff', value.value > 0).catch(this.error);
+      await this.setCapabilityValue('onoff', isOn).catch(this.error);
     } else if (value.type === 'boolean') {
-      await this.setCapabilityValue('onoff', value.value).catch(this.error);
+      isOn = value.value;
+      await this.setCapabilityValue('onoff', isOn).catch(this.error);
+    } else {
+      return;
     }
+
+    // Fire triggers on state change
+    if (this.lastOnState !== null && this.lastOnState !== isOn) {
+      const triggerCard = isOn ? 'light_turned_on' : 'light_turned_off';
+      this.homey.flow.getDeviceTriggerCard(triggerCard).trigger(this).catch(this.error);
+    }
+    this.lastOnState = isOn;
   }
 
   /**
@@ -166,12 +168,12 @@ class LightDevice extends Homey.Device {
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];
   }): Promise<string | void> {
-    if (changedKeys.includes('pollingInterval')) {
-      this.startPolling();
-    }
-
     if (changedKeys.includes('resourceId')) {
+      const app = this.homey.app as any;
+      // Re-register with new resource ID
+      app.unregisterDevice(this.getData().id);
       this.resourceId = newSettings.resourceId as number;
+      app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
       await this.syncState();
     }
 
@@ -187,7 +189,8 @@ class LightDevice extends Homey.Device {
   }
 
   async onDeleted() {
-    this.stopPolling();
+    const app = this.homey.app as any;
+    app.unregisterDevice(this.getData().id);
     this.log(`Light device deleted: ${this.getName()}`);
   }
 }

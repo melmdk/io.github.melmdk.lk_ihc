@@ -13,6 +13,7 @@ export class IhcApi {
   private config: IhcConfig | null = null;
   private cookies: string[] = [];
   private authenticated = false;
+  private reauthenticating = false;
 
   /**
    * Build SOAP envelope
@@ -123,6 +124,56 @@ export class IhcApi {
   }
 
   /**
+   * Check if response indicates session expiry
+   */
+  private isSessionExpired(xml: string): boolean {
+    // Check for common session expiry indicators in SOAP faults
+    return xml.includes('Unable to retrieve method') ||
+           xml.includes('session') ||
+           xml.includes('not authenticated') ||
+           xml.includes('login required');
+  }
+
+  /**
+   * Make authenticated request with auto re-authentication on session expiry
+   */
+  private async authenticatedRequest(endpoint: string, action: string, body: string): Promise<string> {
+    try {
+      const response = await this.request(endpoint, action, body);
+
+      // Check if session expired
+      if (this.isSessionExpired(response) && !this.reauthenticating) {
+        this.reauthenticating = true;
+        try {
+          const reauthed = await this.authenticate();
+          if (reauthed) {
+            // Retry the original request
+            return this.request(endpoint, action, body);
+          }
+        } finally {
+          this.reauthenticating = false;
+        }
+      }
+
+      return response;
+    } catch (error) {
+      // On HTTP error, try re-authenticating
+      if (!this.reauthenticating && this.config) {
+        this.reauthenticating = true;
+        try {
+          const reauthed = await this.authenticate();
+          if (reauthed) {
+            return this.request(endpoint, action, body);
+          }
+        } finally {
+          this.reauthenticating = false;
+        }
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Configure the API client
    */
   configure(config: IhcConfig): void {
@@ -187,7 +238,7 @@ export class IhcApi {
     </getRuntimeValue1>`);
 
     try {
-      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValue', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValue', body);
       const parsed = await this.parseSoapResponse(response);
       return this.parseResourceValue(parsed?.getRuntimeValue2?.value);
     } catch {
@@ -207,7 +258,7 @@ export class IhcApi {
     <getRuntimeValues1 xmlns="${NAMESPACES.UTCS}">${resourceIdXml}</getRuntimeValues1>`);
 
     try {
-      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValues', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'getRuntimeValues', body);
       const parsed = await this.parseSoapResponse(response);
       const values = parsed?.getRuntimeValues2?.arrayItem;
 
@@ -281,7 +332,7 @@ export class IhcApi {
     </setResourceValue1>`);
 
     try {
-      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'setResourceValue', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'setResourceValue', body);
       const parsed = await this.parseSoapResponse(response);
       return parsed?.setResourceValue2 === 'true';
     } catch {
@@ -311,7 +362,7 @@ export class IhcApi {
     </enableRuntimeValueNotifications1>`);
 
     try {
-      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'enableRuntimeValueNotifications', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'enableRuntimeValueNotifications', body);
       const parsed = await this.parseSoapResponse(response);
       return parsed?.enableRuntimeValueNotifications2 === 'true';
     } catch {
@@ -329,7 +380,7 @@ export class IhcApi {
     </waitForResourceValueChanges1>`);
 
     try {
-      const response = await this.request(ENDPOINTS.RESOURCE_INTERACTION, 'waitForResourceValueChanges', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'waitForResourceValueChanges', body);
       const parsed = await this.parseSoapResponse(response);
       const changes: ResourceChange[] = [];
 
@@ -364,7 +415,7 @@ export class IhcApi {
     const body = this.buildSoapEnvelope('');
 
     try {
-      const response = await this.request(ENDPOINTS.CONFIGURATION, 'getSystemInfo', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONFIGURATION, 'getSystemInfo', body);
       const parsed = await this.parseSoapResponse(response);
       const info = parsed?.getSystemInfo1;
 
@@ -402,7 +453,7 @@ export class IhcApi {
     const body = this.buildSoapEnvelope('');
 
     try {
-      const response = await this.request(ENDPOINTS.CONTROLLER, 'getProjectInfo', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONTROLLER, 'getProjectInfo', body);
       const parsed = await this.parseSoapResponse(response);
       const info = parsed?.getProjectInfo1;
 
@@ -424,7 +475,7 @@ export class IhcApi {
     const body = this.buildSoapEnvelope('');
 
     try {
-      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProjectNumberOfSegments', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONTROLLER, 'getIHCProjectNumberOfSegments', body);
       const parsed = await this.parseSoapResponse(response);
       return parseInt(parsed?.getIHCProjectNumberOfSegments1, 10) || 0;
     } catch {
@@ -442,7 +493,7 @@ export class IhcApi {
     <getIHCProjectSegment3 xmlns="${NAMESPACES.UTCS}">${minorRevision}</getIHCProjectSegment3>`);
 
     try {
-      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProjectSegment', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONTROLLER, 'getIHCProjectSegment', body);
       const parsed = await this.parseSoapResponse(response);
       return parsed?.getIHCProjectSegment4?.data || null;
     } catch {
@@ -457,7 +508,7 @@ export class IhcApi {
     const body = this.buildSoapEnvelope('');
 
     try {
-      const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProject', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONTROLLER, 'getIHCProject', body);
       const parsed = await this.parseSoapResponse(response);
       return parsed?.getIHCProject1?.data || null;
     } catch {
@@ -472,7 +523,7 @@ export class IhcApi {
     const body = this.buildSoapEnvelope('');
 
     try {
-      const response = await this.request(ENDPOINTS.CONTROLLER, 'getState', body);
+      const response = await this.authenticatedRequest(ENDPOINTS.CONTROLLER, 'getState', body);
       const parsed = await this.parseSoapResponse(response);
       return parsed?.getState1 || null;
     } catch {

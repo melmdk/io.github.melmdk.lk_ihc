@@ -1,6 +1,6 @@
 # Plan 001: LK IHC Control - Initial Implementation
 
-**Status:** 🟢 Phase 1-4, 6-7 Complete + Hardware Tested
+**Status:** 🟢 Phase 1-5, 6-7 Complete + Hardware Tested
 **Created:** 2026-01-14
 **Author:** Martin Lindberg Mogensen
 
@@ -56,7 +56,7 @@ Implement a Homey app for LK IHC (Intelligent House Control) systems that commun
 - [x] Implement resource value writing (`setResourceValue`)
 - [x] Implement value type wrappers (Boolean, Integer, Float)
 - [x] Implement retry logic for 502/503/504 errors
-- [ ] Implement re-authentication on session expiry (partial - in app.ts)
+- [x] Implement re-authentication on session expiry
 
 **Key Methods:**
 ```typescript
@@ -204,7 +204,7 @@ class LightDevice extends Homey.Device {
 
 ### 4.1 Polling Implementation
 - [x] Implement 30-second polling interval (configurable)
-- [ ] Batch resource value reads for efficiency (individual reads working)
+- [x] Batch resource value reads for efficiency (centralized in app.ts)
 - [x] Update Homey capabilities on value changes
 - [x] Handle connection errors gracefully
 
@@ -216,26 +216,23 @@ class LightDevice extends Homey.Device {
 
 ---
 
-## Phase 5: Flow Cards
+## Phase 5: Flow Cards ✅ COMPLETE
 
 ### 5.1 Trigger Cards
-- [ ] Light turned on/off
-- [ ] Switch turned on/off
-- [ ] Motion detected
-- [ ] Door/window opened/closed
-- [ ] Temperature changed
-- [ ] Humidity changed
+- [x] Light turned on/off
+- [x] Switch turned on/off
+- [x] Binary sensor triggered/cleared (covers motion, door/window, smoke, leak)
 
 ### 5.2 Condition Cards
-- [ ] Light is on/off
-- [ ] Switch is on/off
-- [ ] Motion is detected
-- [ ] Door/window is open/closed
+- [x] Light is on/off
+- [x] Switch is on/off
+- [x] Binary sensor is active/inactive
+- [x] Sensor value above threshold
 
 ### 5.3 Action Cards
-- [ ] Set light brightness
-- [ ] Pulse IHC resource (momentary)
-- [ ] Set IHC resource value (advanced)
+- [x] Set light brightness
+- [x] Pulse IHC resource (momentary)
+- [x] Set IHC resource value (advanced)
 
 ---
 
@@ -249,7 +246,7 @@ class LightDevice extends Homey.Device {
 
 ### 6.2 Device Settings
 - [x] Resource ID display (editable)
-- [ ] IHC name/note/position from project (requires project parser)
+- [x] IHC name/note/position from project (stored in device store)
 - [x] Inverting option for binary sensors
 
 ---
@@ -289,9 +286,9 @@ class LightDevice extends Homey.Device {
 9. [x] Implement binary-sensor driver
 10. [x] Implement sensor driver
 
-### Medium-term Tasks (Phase 4-5) 🟡 PARTIAL
-11. [x] Implement polling
-12. [ ] Create flow cards
+### Medium-term Tasks (Phase 4-5) ✅ COMPLETE
+11. [x] Implement polling (batch polling with centralized coordination)
+12. [x] Create flow cards (6 triggers, 4 conditions, 3 actions)
 13. [x] Add app settings page
 
 ### Final Tasks (Phase 6-7) 🟡 PARTIAL
