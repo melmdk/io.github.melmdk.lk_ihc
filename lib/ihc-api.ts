@@ -358,15 +358,14 @@ export class IhcApi {
 
   /**
    * Get system information
+   * Note: Parameterless methods use empty body - method is identified by SOAPAction header
    */
   async getSystemInfo(): Promise<SystemInfo | null> {
-    const body = this.buildSoapEnvelope(`
-    <getSystemInfo1 xmlns="${NAMESPACES.UTCS}" />`);
+    const body = this.buildSoapEnvelope('');
 
     try {
       const response = await this.request(ENDPOINTS.CONFIGURATION, 'getSystemInfo', body);
       const parsed = await this.parseSoapResponse(response);
-      // Response element has same name as request element (getSystemInfo1)
       const info = parsed?.getSystemInfo1;
 
       if (!info) return null;
@@ -400,8 +399,7 @@ export class IhcApi {
    * Get project info (version, revision, etc.)
    */
   async getProjectInfo(): Promise<{ projectMajorRevision: number; projectMinorRevision: number } | null> {
-    const body = this.buildSoapEnvelope(`
-    <getProjectInfo1 xmlns="${NAMESPACES.UTCS}" />`);
+    const body = this.buildSoapEnvelope('');
 
     try {
       const response = await this.request(ENDPOINTS.CONTROLLER, 'getProjectInfo', body);
@@ -423,8 +421,7 @@ export class IhcApi {
    * Get number of project segments
    */
   async getProjectNumberOfSegments(): Promise<number> {
-    const body = this.buildSoapEnvelope(`
-    <getIHCProjectNumberOfSegments1 xmlns="${NAMESPACES.UTCS}" />`);
+    const body = this.buildSoapEnvelope('');
 
     try {
       const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProjectNumberOfSegments', body);
@@ -457,8 +454,7 @@ export class IhcApi {
    * Get complete project in a single request (base64 encoded, compressed)
    */
   async getProject(): Promise<string | null> {
-    const body = this.buildSoapEnvelope(`
-    <getIHCProject1 xmlns="${NAMESPACES.UTCS}" />`);
+    const body = this.buildSoapEnvelope('');
 
     try {
       const response = await this.request(ENDPOINTS.CONTROLLER, 'getIHCProject', body);
@@ -473,8 +469,7 @@ export class IhcApi {
    * Get controller state
    */
   async getState(): Promise<string | null> {
-    const body = this.buildSoapEnvelope(`
-    <getState1 xmlns="${NAMESPACES.UTCS}" />`);
+    const body = this.buildSoapEnvelope('');
 
     try {
       const response = await this.request(ENDPOINTS.CONTROLLER, 'getState', body);
