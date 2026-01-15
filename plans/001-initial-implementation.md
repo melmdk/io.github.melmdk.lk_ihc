@@ -6,23 +6,22 @@
 
 ---
 
-## Hardware Test Results (2026-01-14)
+## Hardware Test Results (2026-01-15)
 
 Tested against real IHC controller at `http://192.168.1.100`:
 
 | Test | Result |
 |------|--------|
 | Authentication | ✅ Success |
-| Read dimmer values | ✅ Success (light_1: 0%, light_2: 0%, light_3: 0%) |
-| Read binary sensors | ✅ Success (input_1: INACTIVE) |
-| Write dimmer value | ✅ Success (set light_1 to 50%, then restored) |
+| Read dimmer values | ✅ Success |
+| Read binary sensors | ✅ Success |
+| Write dimmer value | ✅ Success |
 | Batch read | ✅ Success (5 values returned) |
-| System info | ❌ Not supported on this controller |
-| Project download | ❌ Not supported on this controller |
+| System info | ✅ Success (LK v3.3.44, Serial CN1735004410) |
+| Project download | ✅ Success (1.67 MB, 16 segments) |
+| Auto-discovery | ✅ Success (26 lights found) |
 
-**Core functionality verified working.**
-
-**Note:** System info, project info, and project download endpoints return "Unable to retrieve method" error on this controller. This appears to be a firmware limitation - the core resource read/write functionality works correctly. Project auto-discovery requires newer controller firmware.
+**All functionality verified working.**
 
 ---
 
