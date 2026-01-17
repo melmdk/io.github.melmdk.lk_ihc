@@ -155,7 +155,17 @@ export class IhcProjectParser {
               if (ihcId === 0) continue;
 
               const nodeName = node.name?.[0] || '';
-              const deviceName = nodeName || productName || `${groupName}_${ihcId}`;
+              // Build descriptive name: "Group - DeviceType" or "Group - NodeName"
+              // Use custom node name if different from product name, otherwise use product type
+              const typeName = mapping.name;
+              let deviceName: string;
+              if (nodeName && nodeName !== productName && nodeName !== typeName) {
+                // User has set a custom name for this node
+                deviceName = `${groupName} - ${nodeName}`;
+              } else {
+                // Use the device type name from our mappings
+                deviceName = `${groupName} - ${typeName}`;
+              }
 
               devices.push({
                 ihcId,
