@@ -314,6 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic reconnection on session expiry or connection loss
 
 #### Fixed
+- Push button notifications not working (XML format mismatch with IHC controller)
 - Connection errors after ~1 hour due to session expiry not being detected
 - Notification loop stopping without triggering reconnection
 - Batch polling silently failing without recovery

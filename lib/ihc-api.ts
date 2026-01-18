@@ -369,18 +369,24 @@ export class IhcApi {
 
   /**
    * Enable runtime value notifications for resources
+   * XML format based on Python IHC SDK (ihcsdk/ihcclient.py)
    */
   async enableNotifications(resourceIds: number[]): Promise<boolean> {
-    const resourceIdXml = resourceIds.map((id) => `<arrayItem>${id}</arrayItem>`).join('');
+    // Python SDK uses <a:arrayItem> elements directly inside the request (no wrapper)
+    const resourceIdXml = resourceIds.map((id) => `<a:arrayItem>${id}</a:arrayItem>`).join('');
     const body = this.buildSoapEnvelope(`
-    <enableRuntimeValueNotifications1 xmlns="${NAMESPACES.UTCS}">
-      <arrayOfResourceIds>${resourceIdXml}</arrayOfResourceIds>
+    <enableRuntimeValueNotifications1 xmlns="${NAMESPACES.UTCS}"
+        xmlns:a="http://www.w3.org/2001/XMLSchema"
+        xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+      ${resourceIdXml}
     </enableRuntimeValueNotifications1>`);
 
     try {
       const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'enableRuntimeValueNotifications', body);
       const parsed = await this.parseSoapResponse(response);
-      return parsed?.enableRuntimeValueNotifications2 === 'true';
+      // Success if we have enableRuntimeValueNotifications2 element (presence indicates success)
+      const hasResult = parsed?.enableRuntimeValueNotifications2 !== undefined;
+      return hasResult;
     } catch {
       return false;
     }
@@ -401,21 +407,28 @@ export class IhcApi {
       const changes: ResourceChange[] = [];
 
       const items = parsed?.waitForResourceValueChanges2?.arrayItem;
+
       if (Array.isArray(items)) {
         for (const item of items) {
+          // Skip invalid items (empty strings, whitespace-only, etc.)
+          if (!item || typeof item === 'string') {
+            continue;
+          }
           const resourceId = parseInt(item?.resourceID, 10);
           const value = this.parseResourceValue(item?.value);
           if (!isNaN(resourceId) && value) {
             changes.push({ resourceId, value });
           }
         }
-      } else if (items) {
+      } else if (items && typeof items === 'object' && items.resourceID !== undefined) {
+        // Single item - must be an object with resourceID, not a string like "\n"
         const resourceId = parseInt(items?.resourceID, 10);
         const value = this.parseResourceValue(items?.value);
         if (!isNaN(resourceId) && value) {
           changes.push({ resourceId, value });
         }
       }
+      // Note: items can be "\n" for timeout/empty response - this is handled by returning empty array
 
       return changes;
     } catch {

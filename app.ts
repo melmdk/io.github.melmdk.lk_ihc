@@ -235,13 +235,18 @@ class IhcApp extends Homey.App {
    */
   private async enableNotificationsForAllDevices(): Promise<boolean> {
     const resourceIds = [...new Set([...this.registeredDevices.values()].map((d) => d.resourceId))];
-    if (resourceIds.length === 0) return false;
+    if (resourceIds.length === 0) {
+      this.log('No resources to enable notifications for');
+      return false;
+    }
+
+    this.log(`Enabling notifications for ${resourceIds.length} resources...`);
 
     try {
       const success = await this.api.enableNotifications(resourceIds);
       this.notificationsEnabled = success;
       if (success) {
-        this.log(`Enabled notifications for ${resourceIds.length} resources`);
+        this.log(`Notifications enabled for ${resourceIds.length} resources`);
       } else {
         this.error('Failed to enable notifications');
       }
@@ -572,6 +577,15 @@ class IhcApp extends Homey.App {
         if (this.registeredBatteryDevices.size > 0 && !this.batteryCheckTimer) {
           this.startBatteryChecking();
         }
+
+        // Schedule a re-enable of notifications after all devices have registered
+        // This ensures push buttons etc. that register late are included
+        this.homey.setTimeout(async () => {
+          if (this.notificationLoopRunning && this.registeredDevices.size > 0) {
+            this.log('Re-enabling notifications after device registration delay...');
+            await this.enableNotificationsForAllDevices();
+          }
+        }, 5000);
 
         // Emit connected event
         this.homey.emit('ihc:connected');
