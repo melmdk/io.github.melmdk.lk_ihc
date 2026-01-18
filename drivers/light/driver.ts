@@ -69,23 +69,29 @@ class LightDriver extends Homey.Driver {
 
     session.setHandler('list_devices', async () => {
       // Return discovered lights as Homey devices
-      return this.discoveredLights.map((device) => ({
-        name: device.name || `Light ${device.ihcId}`,
-        data: {
-          id: `ihc-light-${device.ihcId}`,
-          resourceId: device.ihcId,
-        },
-        settings: {
-          resourceId: device.ihcId,
-          dimmable: device.dimmable !== false,
-        },
-        store: {
-          group: device.group,
-          position: device.position,
-          note: device.note,
-          model: device.model,
-        },
-      }));
+      return this.discoveredLights.map((device) => {
+        // Use different icon based on dimmable capability
+        const iconPath = device.dimmable !== false ? '/dimmer.svg' : '/relay.svg';
+
+        return {
+          name: device.name || `Light ${device.ihcId}`,
+          data: {
+            id: `ihc-light-${device.ihcId}`,
+            resourceId: device.ihcId,
+          },
+          icon: iconPath,
+          settings: {
+            resourceId: device.ihcId,
+            dimmable: device.dimmable !== false,
+          },
+          store: {
+            group: device.group,
+            position: device.position,
+            note: device.note,
+            model: device.model,
+          },
+        };
+      });
     });
 
     session.setHandler('showView', async (viewId: string) => {

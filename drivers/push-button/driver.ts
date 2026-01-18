@@ -80,12 +80,16 @@ class PushButtonDriver extends Homey.Driver {
         const baseName = `${product.group} / Tryk ${product.buttonCount} tast`;
         const ihcName = product.position ? `${baseName} (${product.position})` : baseName;
 
+        // Use different icon based on button count
+        const iconPath = product.buttonCount === 6 ? '/6-remote.svg' : '/4-remote.svg';
+
         return {
           name: `${product.group} - Tryk ${product.buttonCount}-tast`,
           data: {
             id: `ihc-pushbutton-${product.productId}`,
             productId: product.productId,
           },
+          icon: iconPath,
           settings: {
             productId: `0x${product.productId.toString(16)}`,
             buttonCount: product.buttonCount,

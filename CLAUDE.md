@@ -306,11 +306,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved device naming: `{Group} - {DeviceType}` format
 - Comprehensive README.md with full documentation
 - Credits to Python IHC SDK (ihcsdk) and Home Assistant IHC integration
+- SVG icons for all drivers (icon.svg in assets folder)
+- Product-specific icons during pairing (dimmer/relay, outlet/relay, 4-btn/6-btn)
 
 #### Changed
 - Device names now include room/group from IHC project
 - Custom node names from IHC project are preserved
 - ESLint configuration updated for TypeScript and Node.js 16+
+- Pairing now shows product-appropriate icons per device type
 
 #### Removed
 - README.txt (replaced by README.md)

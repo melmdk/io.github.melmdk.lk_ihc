@@ -65,22 +65,29 @@ class SwitchDriver extends Homey.Driver {
     });
 
     session.setHandler('list_devices', async () => {
-      return this.discoveredSwitches.map((device) => ({
-        name: device.name || `Switch ${device.ihcId}`,
-        data: {
-          id: `ihc-switch-${device.ihcId}`,
-          resourceId: device.ihcId,
-        },
-        settings: {
-          resourceId: device.ihcId,
-        },
-        store: {
-          group: device.group,
-          position: device.position,
-          note: device.note,
-          model: device.model,
-        },
-      }));
+      return this.discoveredSwitches.map((device) => {
+        // Use outlet icon for _0x2201, relay icon for wireless relays
+        const isOutlet = device.model === '_0x2201';
+        const iconPath = isOutlet ? '/outlet.svg' : '/relay.svg';
+
+        return {
+          name: device.name || `Switch ${device.ihcId}`,
+          data: {
+            id: `ihc-switch-${device.ihcId}`,
+            resourceId: device.ihcId,
+          },
+          icon: iconPath,
+          settings: {
+            resourceId: device.ihcId,
+          },
+          store: {
+            group: device.group,
+            position: device.position,
+            note: device.note,
+            model: device.model,
+          },
+        };
+      });
     });
 
     session.setHandler('showView', async (viewId: string) => {
