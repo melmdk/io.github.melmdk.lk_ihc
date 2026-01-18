@@ -19,27 +19,6 @@
   },
   "pair": [
     {
-      "id": "configure",
-      "template": "login_credentials",
-      "options": {
-        "title": {
-          "en": "IHC Controller"
-        },
-        "usernameLabel": {
-          "en": "Username"
-        },
-        "usernamePlaceholder": {
-          "en": "admin"
-        },
-        "passwordLabel": {
-          "en": "Password"
-        },
-        "passwordPlaceholder": {
-          "en": "password"
-        }
-      }
-    },
-    {
       "id": "list_devices",
       "template": "list_devices",
       "navigation": {

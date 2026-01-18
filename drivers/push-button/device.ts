@@ -22,10 +22,19 @@ const BUTTON_CAPABILITIES = [
   'button_btn6',
 ];
 
+// Timing constants for press detection
+const LONG_PRESS_THRESHOLD = 1000; // 1 second
+const DOUBLE_PRESS_WINDOW = 500; // 500ms
+
 class PushButtonDevice extends Homey.Device {
   private buttons: ButtonInfo[] = [];
   private buttonCount = 4;
   private buttonStates: Map<number, boolean> = new Map();
+
+  // Timing tracking for long press and double press
+  private longPressTimers: Map<number, NodeJS.Timeout> = new Map();
+  private lastPressTime: Map<number, number> = new Map();
+  private longPressTriggered: Map<number, boolean> = new Map();
 
   async onInit() {
     const data = this.getData() as PushButtonData;
@@ -125,18 +134,81 @@ class PushButtonDevice extends Homey.Device {
           await this.setCapabilityValue(capability, state).catch(this.error);
           this.buttonStates.set(button.ihcId, state);
 
-          // Fire trigger on button press (false -> true transition)
+          // Handle button press (false -> true transition)
           if (prevState === false && state === true) {
-            this.homey.flow
-              .getDeviceTriggerCard('push_button_pressed')
-              .trigger(this, { button: buttonIndex })
-              .catch(this.error);
+            this.handleButtonPress(buttonIndex);
+          }
+
+          // Handle button release (true -> false transition)
+          if (prevState === true && state === false) {
+            this.handleButtonRelease(buttonIndex);
           }
         }
       } catch (error) {
         this.error(`Failed to handle button ${buttonIndex} update:`, error);
       }
     };
+  }
+
+  /**
+   * Handle button press event
+   */
+  private handleButtonPress(buttonIndex: number): void {
+    const now = Date.now();
+    const lastPress = this.lastPressTime.get(buttonIndex) || 0;
+
+    // Clear any existing long press timer
+    const existingTimer = this.longPressTimers.get(buttonIndex);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    // Reset long press triggered flag
+    this.longPressTriggered.set(buttonIndex, false);
+
+    // Check for double press (two presses within window)
+    if (now - lastPress < DOUBLE_PRESS_WINDOW) {
+      this.homey.flow
+        .getDeviceTriggerCard('push_button_double_pressed')
+        .trigger(this, { button: buttonIndex })
+        .catch(this.error);
+      this.log(`Button ${buttonIndex} double pressed`);
+      // Clear last press time to prevent triple-press being detected as another double
+      this.lastPressTime.set(buttonIndex, 0);
+    } else {
+      // Record press time for potential double press detection
+      this.lastPressTime.set(buttonIndex, now);
+
+      // Fire single press trigger
+      this.homey.flow
+        .getDeviceTriggerCard('push_button_pressed')
+        .trigger(this, { button: buttonIndex })
+        .catch(this.error);
+    }
+
+    // Start long press timer
+    const timer = setTimeout(() => {
+      this.longPressTriggered.set(buttonIndex, true);
+      this.homey.flow
+        .getDeviceTriggerCard('push_button_long_pressed')
+        .trigger(this, { button: buttonIndex })
+        .catch(this.error);
+      this.log(`Button ${buttonIndex} long pressed`);
+    }, LONG_PRESS_THRESHOLD);
+
+    this.longPressTimers.set(buttonIndex, timer);
+  }
+
+  /**
+   * Handle button release event
+   */
+  private handleButtonRelease(buttonIndex: number): void {
+    // Cancel long press timer on release
+    const timer = this.longPressTimers.get(buttonIndex);
+    if (timer) {
+      clearTimeout(timer);
+      this.longPressTimers.delete(buttonIndex);
+    }
   }
 
   /**
@@ -183,6 +255,12 @@ class PushButtonDevice extends Homey.Device {
   async onDeleted() {
     const app = this.homey.app as any;
     const data = this.getData() as PushButtonData;
+
+    // Clear all long press timers
+    for (const timer of this.longPressTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.longPressTimers.clear();
 
     // Unregister all buttons
     for (let i = 0; i < this.buttons.length; i++) {

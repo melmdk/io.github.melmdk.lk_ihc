@@ -10,11 +10,6 @@ interface PairSession {
   nextView(): Promise<void>;
 }
 
-interface CredentialsData {
-  username: string;
-  password: string;
-}
-
 interface PushButtonProduct {
   productId: number;
   name: string;
@@ -25,57 +20,49 @@ interface PushButtonProduct {
 }
 
 class PushButtonDriver extends Homey.Driver {
-  private controllerUrl = '';
-  private username = '';
-  private password = '';
-  private discoveredProducts: PushButtonProduct[] = [];
-
   async onInit() {
     this.log('Push button driver initialized');
   }
 
   async onPair(session: PairSession) {
-    session.setHandler('login', async (data: CredentialsData) => {
-      this.username = data.username;
-      this.password = data.password;
+    session.setHandler('list_devices', async () => {
+      // Get saved credentials from app settings
+      const controllerUrl = this.homey.settings.get('controllerUrl') || '';
+      const username = this.homey.settings.get('username') || '';
+      const password = this.homey.settings.get('password') || '';
 
-      this.controllerUrl = this.homey.settings.get('controllerUrl') || '';
-
-      if (!this.controllerUrl) {
-        throw new Error('Please configure controller URL in app settings first');
+      if (!controllerUrl || !username || !password) {
+        throw new Error('Please configure the IHC controller connection in app settings first');
       }
 
+      // Connect to controller
       const app = this.homey.app as any;
       const connected = await app.connect({
-        url: this.controllerUrl,
-        username: this.username,
-        password: this.password,
+        url: controllerUrl,
+        username,
+        password,
       });
 
-      if (connected) {
-        this.homey.settings.set('username', this.username);
-        this.homey.settings.set('password', this.password);
-
-        try {
-          this.log('Discovering push buttons from IHC project...');
-          const parser = new IhcProjectParser(app.api);
-          const allDevices = await parser.discoverDevices();
-          const grouped = groupDevicesByClass(allDevices);
-
-          // Group buttons by product (productId)
-          this.discoveredProducts = this.groupButtonsByProduct(grouped.push_button);
-          this.log(`Found ${this.discoveredProducts.length} push button products`);
-        } catch (error) {
-          this.error('Failed to discover devices:', error);
-          this.discoveredProducts = [];
-        }
+      if (!connected) {
+        throw new Error('Failed to connect to IHC controller. Please check your settings.');
       }
 
-      return connected;
-    });
+      // Discover devices from project
+      let discoveredProducts: PushButtonProduct[] = [];
+      try {
+        this.log('Discovering push buttons from IHC project...');
+        const parser = new IhcProjectParser(app.api);
+        const allDevices = await parser.discoverDevices();
+        const grouped = groupDevicesByClass(allDevices);
+        discoveredProducts = this.groupButtonsByProduct(grouped.push_button);
+        this.log(`Found ${discoveredProducts.length} push button products`);
+      } catch (error) {
+        this.error('Failed to discover devices:', error);
+        throw new Error('Failed to discover devices from IHC project');
+      }
 
-    session.setHandler('list_devices', async () => {
-      return this.discoveredProducts.map((product) => {
+      // Return discovered products as Homey devices
+      return discoveredProducts.map((product) => {
         // Build IHC log name format: "Group / Name (Position)" or "Group / Name"
         const baseName = `${product.group} / Tryk ${product.buttonCount} tast`;
         const ihcName = product.position ? `${baseName} (${product.position})` : baseName;
@@ -105,38 +92,6 @@ class PushButtonDriver extends Homey.Driver {
           },
         };
       });
-    });
-
-    session.setHandler('showView', async (viewId: string) => {
-      if (viewId === 'configure') {
-        this.controllerUrl = this.homey.settings.get('controllerUrl') || '';
-        this.username = this.homey.settings.get('username') || '';
-        this.password = this.homey.settings.get('password') || '';
-
-        if (this.controllerUrl && this.username && this.password) {
-          try {
-            this.log('Auto-connecting with saved credentials...');
-            const app = this.homey.app as any;
-            const connected = await app.connect({
-              url: this.controllerUrl,
-              username: this.username,
-              password: this.password,
-            });
-
-            if (connected) {
-              const parser = new IhcProjectParser(app.api);
-              const allDevices = await parser.discoverDevices();
-              const grouped = groupDevicesByClass(allDevices);
-              this.discoveredProducts = this.groupButtonsByProduct(grouped.push_button);
-              this.log(`Auto-discovered ${this.discoveredProducts.length} push button products`);
-
-              await session.showView('list_devices');
-            }
-          } catch (error) {
-            this.log('Auto-connect failed, showing login form:', error);
-          }
-        }
-      }
     });
   }
 

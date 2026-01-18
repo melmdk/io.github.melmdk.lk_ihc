@@ -301,8 +301,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### [Unreleased]
 
 #### Added
-- Auto-login with saved credentials during pairing (skips login screen if credentials exist)
 - Wireless push button support (`_0x4102` 4-btn, `_0x4103` 6-btn) as binary sensors
+- Long press flow trigger (button held >1 second)
+- Double press flow trigger (two presses within 500ms)
 - Improved device naming: `{Group} - {DeviceType}` format
 - Comprehensive README.md with full documentation
 - Credits to Python IHC SDK (ihcsdk) and Home Assistant IHC integration
@@ -314,6 +315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Custom node names from IHC project are preserved
 - ESLint configuration updated for TypeScript and Node.js 16+
 - Pairing now shows product-appropriate icons per device type
+- Pairing flow simplified: removed redundant login screen (uses app settings credentials)
 
 #### Removed
 - README.txt (replaced by README.md)

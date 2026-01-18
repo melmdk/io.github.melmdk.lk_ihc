@@ -1,0 +1,32 @@
+{
+  "title": {
+    "en": "Button double pressed",
+    "da": "Knap dobbelt tryk"
+  },
+  "titleFormatted": {
+    "en": "Button [[button]] double pressed",
+    "da": "Knap [[button]] dobbelt tryk"
+  },
+  "hint": {
+    "en": "Triggers when a push button is pressed twice within 500ms",
+    "da": "Udloses nar en trykknap trykkes to gange inden for 500ms"
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=push-button"
+    }
+  ],
+  "tokens": [
+    {
+      "name": "button",
+      "type": "number",
+      "title": {
+        "en": "Button number",
+        "da": "Knap nummer"
+      },
+      "example": 1
+    }
+  ]
+}

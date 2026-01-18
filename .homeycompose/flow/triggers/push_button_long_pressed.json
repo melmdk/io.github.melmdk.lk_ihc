@@ -1,0 +1,32 @@
+{
+  "title": {
+    "en": "Button long pressed",
+    "da": "Knap langt tryk"
+  },
+  "titleFormatted": {
+    "en": "Button [[button]] long pressed",
+    "da": "Knap [[button]] langt tryk"
+  },
+  "hint": {
+    "en": "Triggers when a push button is held for more than 1 second",
+    "da": "Udloses nar en trykknap holdes nede i mere end 1 sekund"
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=push-button"
+    }
+  ],
+  "tokens": [
+    {
+      "name": "button",
+      "type": "number",
+      "title": {
+        "en": "Button number",
+        "da": "Knap nummer"
+      },
+      "example": 1
+    }
+  ]
+}

@@ -137,6 +137,72 @@
       },
       {
         "title": {
+          "en": "Button double pressed",
+          "da": "Knap dobbelt tryk"
+        },
+        "titleFormatted": {
+          "en": "Button [[button]] double pressed",
+          "da": "Knap [[button]] dobbelt tryk"
+        },
+        "hint": {
+          "en": "Triggers when a push button is pressed twice within 500ms",
+          "da": "Udloses nar en trykknap trykkes to gange inden for 500ms"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=push-button"
+          }
+        ],
+        "tokens": [
+          {
+            "name": "button",
+            "type": "number",
+            "title": {
+              "en": "Button number",
+              "da": "Knap nummer"
+            },
+            "example": 1
+          }
+        ],
+        "id": "push_button_double_pressed"
+      },
+      {
+        "title": {
+          "en": "Button long pressed",
+          "da": "Knap langt tryk"
+        },
+        "titleFormatted": {
+          "en": "Button [[button]] long pressed",
+          "da": "Knap [[button]] langt tryk"
+        },
+        "hint": {
+          "en": "Triggers when a push button is held for more than 1 second",
+          "da": "Udloses nar en trykknap holdes nede i mere end 1 sekund"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=push-button"
+          }
+        ],
+        "tokens": [
+          {
+            "name": "button",
+            "type": "number",
+            "title": {
+              "en": "Button number",
+              "da": "Knap nummer"
+            },
+            "example": 1
+          }
+        ],
+        "id": "push_button_long_pressed"
+      },
+      {
+        "title": {
           "en": "Button pressed",
           "da": "Knap trykket"
         },
@@ -421,27 +487,6 @@
       },
       "pair": [
         {
-          "id": "configure",
-          "template": "login_credentials",
-          "options": {
-            "title": {
-              "en": "IHC Controller"
-            },
-            "usernameLabel": {
-              "en": "Username"
-            },
-            "usernamePlaceholder": {
-              "en": "admin"
-            },
-            "passwordLabel": {
-              "en": "Password"
-            },
-            "passwordPlaceholder": {
-              "en": "password"
-            }
-          }
-        },
-        {
           "id": "list_devices",
           "template": "list_devices",
           "navigation": {
@@ -586,27 +631,6 @@
       },
       "pair": [
         {
-          "id": "configure",
-          "template": "login_credentials",
-          "options": {
-            "title": {
-              "en": "IHC Controller"
-            },
-            "usernameLabel": {
-              "en": "Username"
-            },
-            "usernamePlaceholder": {
-              "en": "admin"
-            },
-            "passwordLabel": {
-              "en": "Password"
-            },
-            "passwordPlaceholder": {
-              "en": "password"
-            }
-          }
-        },
-        {
           "id": "list_devices",
           "template": "list_devices",
           "navigation": {
@@ -712,27 +736,6 @@
       },
       "pair": [
         {
-          "id": "configure",
-          "template": "login_credentials",
-          "options": {
-            "title": {
-              "en": "IHC Controller"
-            },
-            "usernameLabel": {
-              "en": "Username"
-            },
-            "usernamePlaceholder": {
-              "en": "admin"
-            },
-            "passwordLabel": {
-              "en": "Password"
-            },
-            "passwordPlaceholder": {
-              "en": "password"
-            }
-          }
-        },
-        {
           "id": "list_devices",
           "template": "list_devices",
           "navigation": {
@@ -797,27 +800,6 @@
         "xlarge": "/drivers/sensor/assets/images/xlarge.png"
       },
       "pair": [
-        {
-          "id": "configure",
-          "template": "login_credentials",
-          "options": {
-            "title": {
-              "en": "IHC Controller"
-            },
-            "usernameLabel": {
-              "en": "Username"
-            },
-            "usernamePlaceholder": {
-              "en": "admin"
-            },
-            "passwordLabel": {
-              "en": "Password"
-            },
-            "passwordPlaceholder": {
-              "en": "password"
-            }
-          }
-        },
         {
           "id": "list_devices",
           "template": "list_devices",
@@ -925,27 +907,6 @@
         "xlarge": "/drivers/switch/assets/images/xlarge.png"
       },
       "pair": [
-        {
-          "id": "configure",
-          "template": "login_credentials",
-          "options": {
-            "title": {
-              "en": "IHC Controller"
-            },
-            "usernameLabel": {
-              "en": "Username"
-            },
-            "usernamePlaceholder": {
-              "en": "admin"
-            },
-            "passwordLabel": {
-              "en": "Password"
-            },
-            "passwordPlaceholder": {
-              "en": "password"
-            }
-          }
-        },
         {
           "id": "list_devices",
           "template": "list_devices",
