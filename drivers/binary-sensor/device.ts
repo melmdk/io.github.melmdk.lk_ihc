@@ -3,7 +3,7 @@
 import Homey from 'homey';
 import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
-type SensorType = 'contact' | 'motion' | 'smoke' | 'water' | 'generic';
+type SensorType = 'contact' | 'motion' | 'smoke' | 'water' | 'generic' | 'button';
 
 const CAPABILITY_MAP: Record<SensorType, string> = {
   contact: 'alarm_contact',
@@ -11,6 +11,7 @@ const CAPABILITY_MAP: Record<SensorType, string> = {
   smoke: 'alarm_smoke',
   water: 'alarm_water',
   generic: 'alarm_generic',
+  button: 'alarm_generic', // Push buttons use generic alarm
 };
 
 class BinarySensorDevice extends Homey.Device {
@@ -124,7 +125,7 @@ class BinarySensorDevice extends Homey.Device {
     }
   }
 
-  async onSettings({ oldSettings, newSettings, changedKeys }: {
+  async onSettings({ newSettings, changedKeys }: {
     oldSettings: { [key: string]: boolean | string | number | undefined | null };
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];

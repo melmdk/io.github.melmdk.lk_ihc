@@ -6,6 +6,8 @@ import { IhcProjectParser, groupDevicesByClass, type DiscoveredDevice } from '..
 interface PairSession {
   setHandler(event: string, handler: (...args: any[]) => Promise<any>): void;
   emit(event: string, data?: any): void;
+  showView(viewId: string): Promise<void>;
+  nextView(): Promise<void>;
 }
 
 interface CredentialsData {
@@ -92,6 +94,34 @@ class LightDriver extends Homey.Driver {
         this.controllerUrl = this.homey.settings.get('controllerUrl') || '';
         this.username = this.homey.settings.get('username') || '';
         this.password = this.homey.settings.get('password') || '';
+
+        // Auto-login if credentials exist
+        if (this.controllerUrl && this.username && this.password) {
+          try {
+            this.log('Auto-connecting with saved credentials...');
+            const app = this.homey.app as any;
+            const connected = await app.connect({
+              url: this.controllerUrl,
+              username: this.username,
+              password: this.password,
+            });
+
+            if (connected) {
+              // Discover devices
+              const parser = new IhcProjectParser(app.api);
+              const allDevices = await parser.discoverDevices();
+              const grouped = groupDevicesByClass(allDevices);
+              this.discoveredLights = grouped.light;
+              this.log(`Auto-discovered ${this.discoveredLights.length} lights`);
+
+              // Skip login screen and go directly to device list
+              await session.showView('list_devices');
+            }
+          } catch (error) {
+            this.log('Auto-connect failed, showing login form:', error);
+            // Continue to show login form
+          }
+        }
       }
     });
   }

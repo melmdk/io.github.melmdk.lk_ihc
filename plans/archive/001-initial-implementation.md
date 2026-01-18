@@ -2,7 +2,35 @@
 
 **Status:** 🟢 ALL PHASES COMPLETE - Ready for Publishing
 **Created:** 2026-01-14
+**Updated:** 2026-01-17
 **Author:** Martin Lindberg Mogensen
+
+---
+
+## Recent Enhancements (2026-01-17)
+
+### Auto-Login with Saved Credentials
+- Pairing flow now automatically uses saved credentials
+- Skips login screen if credentials are already configured
+- Falls back to manual login if auto-connect fails
+
+### Improved Device Naming
+- Device names now include group (room) and device type
+- Format: `{Group} - {DeviceType}` (e.g., "Stue - Wireless Lamp Outlet Dimmer")
+- Custom node names from IHC project are preserved if set
+
+### Wireless Push Button Support
+Added support for wireless push buttons as binary sensors:
+- `_0x4102` - Wireless Push Button 4-btn
+- `_0x4103` - Wireless Push Button 6-btn
+- Each button is discovered as a separate binary sensor
+- Can be used as triggers in Homey flows
+
+### Real-Time Updates (Long-Polling)
+- Event-driven updates via `waitForResourceValueChanges()`
+- Changes detected within 10-100ms
+- Automatic fallback to periodic polling if long-polling fails
+- Initial sync on device startup ensures correct state
 
 ---
 

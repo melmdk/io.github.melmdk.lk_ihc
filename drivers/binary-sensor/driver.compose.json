@@ -107,7 +107,13 @@
             {
               "id": "generic",
               "label": {
-                "en": "Generic (Button/Input)"
+                "en": "Generic (Input)"
+              }
+            },
+            {
+              "id": "button",
+              "label": {
+                "en": "Push Button"
               }
             }
           ]

@@ -4,7 +4,7 @@ import Homey from 'homey/lib/Homey';
 import { IhcApi } from './lib/ihc-api';
 
 interface ApiRequest {
-  homey: Homey;
+  homey?: Homey;
   body?: any;
   query?: any;
   params?: any;
@@ -14,7 +14,7 @@ module.exports = {
   /**
    * Test connection to IHC controller
    */
-  async testConnection({ homey, body }: ApiRequest) {
+  async testConnection({ body }: ApiRequest) {
     const { url, username, password } = body || {};
 
     if (!url || !username) {

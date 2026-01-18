@@ -3,8 +3,12 @@
 import * as http from 'http';
 import * as https from 'https';
 import { parseStringPromise } from 'xml2js';
-import { ENDPOINTS, NAMESPACES, DEFAULTS, RETRY_STATUS_CODES } from './constants';
-import type { IhcConfig, IhcValue, ResourceChange, SystemInfo } from './ihc-types';
+import {
+  ENDPOINTS, NAMESPACES, DEFAULTS, RETRY_STATUS_CODES,
+} from './constants';
+import type {
+  IhcConfig, IhcValue, ResourceChange, SystemInfo,
+} from './ihc-types';
 
 /**
  * IHC Controller SOAP API Client
@@ -64,11 +68,11 @@ export class IhcApi {
       path: endpoint,
       method: 'POST',
       headers: {
-        'Host': url.host,
+        Host: url.host,
         'Content-Type': 'text/xml; charset=UTF-8',
         'Content-Length': Buffer.byteLength(body),
         'Cache-Control': 'no-cache',
-        'SOAPAction': action,
+        SOAPAction: action,
         ...(this.cookies.length > 0 && { Cookie: this.cookies.join('; ') }),
       },
       timeout: DEFAULTS.REQUEST_TIMEOUT,
@@ -96,7 +100,9 @@ export class IhcApi {
         }
 
         let data = '';
-        res.on('data', (chunk) => { data += chunk; });
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
         res.on('end', () => resolve(data));
       });
 
@@ -128,10 +134,10 @@ export class IhcApi {
    */
   private isSessionExpired(xml: string): boolean {
     // Check for common session expiry indicators in SOAP faults
-    return xml.includes('Unable to retrieve method') ||
-           xml.includes('session') ||
-           xml.includes('not authenticated') ||
-           xml.includes('login required');
+    return xml.includes('Unable to retrieve method')
+           || xml.includes('session')
+           || xml.includes('not authenticated')
+           || xml.includes('login required');
   }
 
   /**
@@ -546,5 +552,52 @@ export class IhcApi {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Get user log from controller
+   * Contains system messages including battery warnings
+   */
+  async getUserLog(language: string = 'da'): Promise<string | null> {
+    const body = this.buildSoapEnvelope(`
+    <getUserLog1 xmlns="${NAMESPACES.UTCS}" />
+    <getUserLog2 xmlns="${NAMESPACES.UTCS}">0</getUserLog2>
+    <getUserLog3 xmlns="${NAMESPACES.UTCS}">${language}</getUserLog3>`);
+
+    try {
+      const response = await this.authenticatedRequest(ENDPOINTS.CONFIGURATION, 'getUserLog', body);
+      const parsed = await this.parseSoapResponse(response);
+      const base64Data = parsed?.getUserLog4?.data;
+
+      if (!base64Data) return null;
+
+      // Decode base64 to UTF-8 string
+      return Buffer.from(base64Data, 'base64').toString('utf-8');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Parse user log for battery low warnings
+   * Returns array of sensor names with low battery
+   * Log format: Sensoren "Group / Name (Position)" melder lavt batteriniveau.
+   */
+  parseBatteryWarnings(logText: string): string[] {
+    const lowBatterySensors: string[] = [];
+
+    // Danish format: Sensoren "Name" melder lavt batteriniveau
+    // Extract the quoted sensor name
+    const pattern = /Sensoren\s+"([^"]+)"\s+melder\s+lavt\s+batteriniveau/gi;
+
+    let match;
+    while ((match = pattern.exec(logText)) !== null) {
+      const sensorName = match[1];
+      if (!lowBatterySensors.includes(sensorName)) {
+        lowBatterySensors.push(sensorName);
+      }
+    }
+
+    return lowBatterySensors;
   }
 }

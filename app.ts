@@ -6,10 +6,16 @@ import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
 type DeviceUpdateCallback = (value: IhcValue) => void;
+type BatteryUpdateCallback = (lowBattery: boolean) => void;
 
 interface RegisteredDevice {
   resourceId: number;
   callback: DeviceUpdateCallback;
+}
+
+interface RegisteredBatteryDevice {
+  sensorName: string;  // Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
+  callback: BatteryUpdateCallback;
 }
 
 class IhcApp extends Homey.App {
@@ -20,7 +26,11 @@ class IhcApp extends Homey.App {
   private notificationLoopShouldStop = false;
   private notificationsEnabled = false;
   private registeredDevices = new Map<string, RegisteredDevice>();
+  private registeredBatteryDevices = new Map<string, RegisteredBatteryDevice>();
   private batchPollInterval = DEFAULTS.POLLING_INTERVAL;
+  private batteryCheckTimer: NodeJS.Timeout | null = null;
+  private batteryCheckInterval = 60 * 60 * 1000; // Check every hour
+  private lowBatterySensorNames = new Set<string>();
 
   async onInit() {
     this.api = new IhcApi();
@@ -65,6 +75,123 @@ class IhcApp extends Homey.App {
       this.stopBatchPolling();
       this.stopNotificationLoop();
     }
+  }
+
+  /**
+   * Register a device for battery updates
+   * @param deviceId - Unique device identifier
+   * @param sensorName - Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
+   * @param callback - Callback to receive battery status updates
+   */
+  registerBatteryDevice(deviceId: string, sensorName: string, callback: BatteryUpdateCallback): void {
+    this.registeredBatteryDevices.set(deviceId, { sensorName, callback });
+    this.log(`Registered battery device ${deviceId} (sensor: "${sensorName}")`);
+
+    // Start battery checking if not running
+    if (!this.batteryCheckTimer && this.registeredBatteryDevices.size > 0) {
+      this.startBatteryChecking();
+    }
+
+    // Notify with current known status
+    if (this.lowBatterySensorNames.has(sensorName)) {
+      callback(true);
+    }
+  }
+
+  /**
+   * Unregister a device from battery updates
+   */
+  unregisterBatteryDevice(deviceId: string): void {
+    this.registeredBatteryDevices.delete(deviceId);
+    this.log(`Unregistered battery device ${deviceId}`);
+
+    if (this.registeredBatteryDevices.size === 0) {
+      this.stopBatteryChecking();
+    }
+  }
+
+  /**
+   * Start periodic battery status checking
+   */
+  private startBatteryChecking(): void {
+    this.stopBatteryChecking();
+
+    if (this.registeredBatteryDevices.size === 0) {
+      return;
+    }
+
+    this.log('Starting battery status checking');
+
+    this.batteryCheckTimer = this.homey.setInterval(async () => {
+      await this.checkBatteryStatus();
+    }, this.batteryCheckInterval);
+
+    // Do immediate check
+    this.checkBatteryStatus().catch(this.error.bind(this));
+  }
+
+  /**
+   * Stop battery status checking
+   */
+  private stopBatteryChecking(): void {
+    if (this.batteryCheckTimer) {
+      this.homey.clearInterval(this.batteryCheckTimer);
+      this.batteryCheckTimer = null;
+    }
+  }
+
+  /**
+   * Check battery status from controller log
+   */
+  private async checkBatteryStatus(): Promise<void> {
+    if (!this.api.isAuthenticated() || this.registeredBatteryDevices.size === 0) {
+      return;
+    }
+
+    try {
+      const logText = await this.api.getUserLog();
+      if (!logText) {
+        return;
+      }
+
+      const newLowBatterySensors = new Set(this.api.parseBatteryWarnings(logText));
+
+      // Notify devices of battery status changes
+      for (const [deviceId, device] of this.registeredBatteryDevices) {
+        // Check if sensor name matches any low battery entry (partial match)
+        const isLow = this.matchesBatteryWarning(device.sensorName, newLowBatterySensors);
+        const wasLow = this.matchesBatteryWarning(device.sensorName, this.lowBatterySensorNames);
+
+        if (wasLow !== isLow) {
+          try {
+            device.callback(isLow);
+            this.log(`Battery status changed for device ${deviceId}: ${isLow ? 'LOW' : 'OK'}`);
+          } catch (error) {
+            this.error(`Error updating battery status for device ${deviceId}:`, error);
+          }
+        }
+      }
+
+      this.lowBatterySensorNames = newLowBatterySensors;
+    } catch (error) {
+      this.error('Failed to check battery status:', error);
+    }
+  }
+
+  /**
+   * Check if a sensor name matches any low battery warning
+   * Uses partial matching to handle format variations
+   */
+  private matchesBatteryWarning(sensorName: string, warnings: Set<string>): boolean {
+    const normalizedName = sensorName.toLowerCase();
+    for (const warning of warnings) {
+      const normalizedWarning = warning.toLowerCase();
+      // Check if either contains the other (handles name variations)
+      if (normalizedWarning.includes(normalizedName) || normalizedName.includes(normalizedWarning)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -357,6 +484,11 @@ class IhcApp extends Homey.App {
         if (this.registeredDevices.size > 0 && !this.notificationLoopRunning) {
           this.startNotificationLoop();
         }
+
+        // Start battery checking if we have battery devices
+        if (this.registeredBatteryDevices.size > 0 && !this.batteryCheckTimer) {
+          this.startBatteryChecking();
+        }
       }
       return success;
     } catch (error) {
@@ -394,8 +526,8 @@ class IhcApp extends Homey.App {
     this.stopReconnect();
     this.stopBatchPolling();
     this.stopNotificationLoop();
+    this.stopBatteryChecking();
   }
 }
-
 
 module.exports = IhcApp;

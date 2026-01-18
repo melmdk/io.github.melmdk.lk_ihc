@@ -1,0 +1,32 @@
+{
+  "title": {
+    "en": "Button pressed",
+    "da": "Knap trykket"
+  },
+  "titleFormatted": {
+    "en": "Button [[button]] pressed",
+    "da": "Knap [[button]] trykket"
+  },
+  "hint": {
+    "en": "Triggers when a push button is pressed",
+    "da": "Udløses når en trykknap trykkes"
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=push-button"
+    }
+  ],
+  "tokens": [
+    {
+      "name": "button",
+      "type": "number",
+      "title": {
+        "en": "Button number",
+        "da": "Knap nummer"
+      },
+      "example": 1
+    }
+  ]
+}

@@ -106,7 +106,7 @@ class SwitchDevice extends Homey.Device {
     }
   }
 
-  async onSettings({ oldSettings, newSettings, changedKeys }: {
+  async onSettings({ newSettings, changedKeys }: {
     oldSettings: { [key: string]: boolean | string | number | undefined | null };
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];

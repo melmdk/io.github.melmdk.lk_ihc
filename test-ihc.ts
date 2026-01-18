@@ -1,4 +1,3 @@
-#!/usr/bin/env npx ts-node
 /**
  * IHC Controller API Test Script
  * Tests connectivity and basic operations against a real IHC controller
@@ -80,9 +79,9 @@ async function runTests() {
     try {
       const value = await api.getResourceValue(light.id);
       if (value) {
-        const displayValue = value.type === 'integer' ? `${value.value}%` :
-                            value.type === 'boolean' ? (value.value ? 'ON' : 'OFF') :
-                            JSON.stringify(value);
+        const displayValue = value.type === 'integer' ? `${value.value}%`
+          : value.type === 'boolean' ? (value.value ? 'ON' : 'OFF')
+            : JSON.stringify(value);
         console.log(`✓ ${light.name} (${light.id}): ${displayValue}`);
       } else {
         console.log(`✗ ${light.name} (${light.id}): No value returned`);
@@ -100,8 +99,8 @@ async function runTests() {
     try {
       const value = await api.getResourceValue(sensor.id);
       if (value) {
-        const displayValue = value.type === 'boolean' ? (value.value ? 'ACTIVE' : 'INACTIVE') :
-                            JSON.stringify(value);
+        const displayValue = value.type === 'boolean' ? (value.value ? 'ACTIVE' : 'INACTIVE')
+          : JSON.stringify(value);
         console.log(`✓ ${sensor.name} (${sensor.id}): ${displayValue}`);
       } else {
         console.log(`✗ ${sensor.name} (${sensor.id}): No value returned`);
@@ -116,15 +115,15 @@ async function runTests() {
   console.log('TEST 5: Batch Read Multiple Resources');
   console.log('-'.repeat(40));
   const allIds = [
-    ...TEST_RESOURCES.lights.map(l => l.id),
-    ...TEST_RESOURCES.binarySensors.map(s => s.id),
+    ...TEST_RESOURCES.lights.map((l) => l.id),
+    ...TEST_RESOURCES.binarySensors.map((s) => s.id),
   ];
   try {
     const values = await api.getResourceValues(allIds);
     console.log(`✓ Batch read returned ${values.size} values`);
     for (const [id, value] of values) {
       const name = [...TEST_RESOURCES.lights, ...TEST_RESOURCES.binarySensors]
-        .find(r => r.id === id)?.name || 'unknown';
+        .find((r) => r.id === id)?.name || 'unknown';
       console.log(`  ${name} (${id}): ${JSON.stringify(value)}`);
     }
   } catch (error: any) {
@@ -148,7 +147,7 @@ async function runTests() {
     console.log(`  Set result: ${setResult ? '✓ Success' : '✗ Failed'}`);
 
     // Read new value
-    await new Promise(r => setTimeout(r, 500)); // Wait a bit
+    await new Promise((r) => setTimeout(r, 500)); // Wait a bit
     const newValue = await api.getResourceValue(testLight.id);
     const newBrightness = newValue?.type === 'integer' ? newValue.value : 0;
     console.log(`  New brightness: ${newBrightness}%`);

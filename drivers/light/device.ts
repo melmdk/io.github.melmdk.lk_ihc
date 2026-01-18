@@ -163,7 +163,7 @@ class LightDevice extends Homey.Device {
   /**
    * Called when settings are changed
    */
-  async onSettings({ oldSettings, newSettings, changedKeys }: {
+  async onSettings({ newSettings, changedKeys }: {
     oldSettings: { [key: string]: boolean | string | number | undefined | null };
     newSettings: { [key: string]: boolean | string | number | undefined | null };
     changedKeys: string[];

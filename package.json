@@ -1,6 +1,6 @@
 {
   "name": "io.github.melmdk.lk_ihc",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "scripts": {
     "build": "tsc",
     "lint": "eslint --ext .js,.ts --ignore-path .gitignore ."

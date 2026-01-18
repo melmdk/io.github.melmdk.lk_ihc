@@ -1,6 +1,6 @@
 {
   "id": "io.github.melmdk.lk_ihc",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [

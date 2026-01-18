@@ -3,7 +3,9 @@
 import * as zlib from 'zlib';
 import { parseStringPromise } from 'xml2js';
 import { IhcApi } from './ihc-api';
-import { PRODUCT_MAPPINGS, parseIhcId, type DeviceClass, type ProductMapping } from './device-types';
+import {
+  PRODUCT_MAPPINGS, parseIhcId, type DeviceClass,
+} from './device-types';
 
 /**
  * Discovered device from IHC project
@@ -300,6 +302,7 @@ export function groupDevicesByClass(devices: DiscoveredDevice[]): Record<DeviceC
     switch: [],
     binary_sensor: [],
     sensor: [],
+    push_button: [],
   };
 
   for (const device of devices) {

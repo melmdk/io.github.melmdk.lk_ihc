@@ -1,13 +1,13 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "io.github.melmdk.lk_ihc",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [
     "local"
   ],
-  "brandColor": "#1E3A5F",
+  "brandColor": "#0078D4",
   "name": {
     "en": "LK IHC Control"
   },
@@ -134,6 +134,39 @@
           }
         ],
         "id": "light_turned_on"
+      },
+      {
+        "title": {
+          "en": "Button pressed",
+          "da": "Knap trykket"
+        },
+        "titleFormatted": {
+          "en": "Button [[button]] pressed",
+          "da": "Knap [[button]] trykket"
+        },
+        "hint": {
+          "en": "Triggers when a push button is pressed",
+          "da": "Udløses når en trykknap trykkes"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=push-button"
+          }
+        ],
+        "tokens": [
+          {
+            "name": "button",
+            "type": "number",
+            "title": {
+              "en": "Button number",
+              "da": "Knap nummer"
+            },
+            "example": 1
+          }
+        ],
+        "id": "push_button_pressed"
       },
       {
         "title": {
@@ -476,7 +509,13 @@
                 {
                   "id": "generic",
                   "label": {
-                    "en": "Generic (Button/Input)"
+                    "en": "Generic (Input)"
+                  }
+                },
+                {
+                  "id": "button",
+                  "label": {
+                    "en": "Push Button"
                   }
                 }
               ]
@@ -633,6 +672,110 @@
         }
       ],
       "id": "light"
+    },
+    {
+      "name": {
+        "en": "Push Button",
+        "da": "Trykknap"
+      },
+      "class": "button",
+      "energy": {
+        "batteries": [
+          "CR2032"
+        ]
+      },
+      "capabilities": [
+        "button_btn1",
+        "button_btn2",
+        "button_btn3",
+        "button_btn4",
+        "alarm_battery"
+      ],
+      "capabilitiesOptions": {
+        "alarm_battery": {
+          "title": {
+            "en": "Low Battery",
+            "da": "Lavt batteri"
+          }
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "images": {
+        "small": "/drivers/push-button/assets/images/small.png",
+        "large": "/drivers/push-button/assets/images/large.png",
+        "xlarge": "/drivers/push-button/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure",
+          "template": "login_credentials",
+          "options": {
+            "title": {
+              "en": "IHC Controller"
+            },
+            "usernameLabel": {
+              "en": "Username"
+            },
+            "usernamePlaceholder": {
+              "en": "admin"
+            },
+            "passwordLabel": {
+              "en": "Password"
+            },
+            "passwordPlaceholder": {
+              "en": "password"
+            }
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "IHC Settings"
+          },
+          "children": [
+            {
+              "id": "productId",
+              "type": "label",
+              "label": {
+                "en": "Product ID"
+              },
+              "value": ""
+            },
+            {
+              "id": "buttonCount",
+              "type": "number",
+              "label": {
+                "en": "Number of Buttons"
+              },
+              "hint": {
+                "en": "4 or 6 buttons depending on module type"
+              },
+              "value": 4,
+              "min": 4,
+              "max": 6
+            }
+          ]
+        }
+      ],
+      "id": "push-button"
     },
     {
       "name": {
@@ -870,5 +1013,79 @@
       ],
       "id": "switch"
     }
-  ]
+  ],
+  "capabilities": {
+    "button_btn1": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 1",
+        "da": "Knap 1"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    },
+    "button_btn2": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 2",
+        "da": "Knap 2"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    },
+    "button_btn3": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 3",
+        "da": "Knap 3"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    },
+    "button_btn4": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 4",
+        "da": "Knap 4"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    },
+    "button_btn5": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 5",
+        "da": "Knap 5"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    },
+    "button_btn6": {
+      "type": "boolean",
+      "title": {
+        "en": "Button 6",
+        "da": "Knap 6"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": false,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/button.svg"
+    }
+  }
 }

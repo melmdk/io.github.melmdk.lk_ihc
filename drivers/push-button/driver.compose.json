@@ -1,0 +1,101 @@
+{
+  "name": {
+    "en": "Push Button",
+    "da": "Trykknap"
+  },
+  "class": "button",
+  "energy": {
+    "batteries": ["CR2032"]
+  },
+  "capabilities": [
+    "button_btn1",
+    "button_btn2",
+    "button_btn3",
+    "button_btn4",
+    "alarm_battery"
+  ],
+  "capabilitiesOptions": {
+    "alarm_battery": {
+      "title": {
+        "en": "Low Battery",
+        "da": "Lavt batteri"
+      }
+    }
+  },
+  "platforms": [
+    "local"
+  ],
+  "connectivity": [
+    "lan"
+  ],
+  "images": {
+    "small": "/drivers/push-button/assets/images/small.png",
+    "large": "/drivers/push-button/assets/images/large.png",
+    "xlarge": "/drivers/push-button/assets/images/xlarge.png"
+  },
+  "pair": [
+    {
+      "id": "configure",
+      "template": "login_credentials",
+      "options": {
+        "title": {
+          "en": "IHC Controller"
+        },
+        "usernameLabel": {
+          "en": "Username"
+        },
+        "usernamePlaceholder": {
+          "en": "admin"
+        },
+        "passwordLabel": {
+          "en": "Password"
+        },
+        "passwordPlaceholder": {
+          "en": "password"
+        }
+      }
+    },
+    {
+      "id": "list_devices",
+      "template": "list_devices",
+      "navigation": {
+        "next": "add_devices"
+      }
+    },
+    {
+      "id": "add_devices",
+      "template": "add_devices"
+    }
+  ],
+  "settings": [
+    {
+      "type": "group",
+      "label": {
+        "en": "IHC Settings"
+      },
+      "children": [
+        {
+          "id": "productId",
+          "type": "label",
+          "label": {
+            "en": "Product ID"
+          },
+          "value": ""
+        },
+        {
+          "id": "buttonCount",
+          "type": "number",
+          "label": {
+            "en": "Number of Buttons"
+          },
+          "hint": {
+            "en": "4 or 6 buttons depending on module type"
+          },
+          "value": 4,
+          "min": 4,
+          "max": 6
+        }
+      ]
+    }
+  ]
+}
