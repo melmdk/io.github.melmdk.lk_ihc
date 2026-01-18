@@ -25,9 +25,9 @@ export const NAMESPACES = {
  * Default configuration values
  */
 export const DEFAULTS = {
-  POLLING_INTERVAL: 30000, // 30 seconds
+  POLLING_INTERVAL: 30000, // 30 seconds fallback (primary detection via notifications)
   REQUEST_TIMEOUT: 30000, // 30 seconds
-  NOTIFICATION_TIMEOUT: 10, // 10 seconds for long-polling
+  NOTIFICATION_TIMEOUT: 10, // 10 seconds for long-polling (matches Python SDK)
   RETRY_ATTEMPTS: 3,
   RETRY_DELAY: 200, // 200ms
   APPLICATION_NAME: 'treeview',

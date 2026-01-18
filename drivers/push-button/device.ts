@@ -49,7 +49,11 @@ class PushButtonDevice extends Homey.Device {
     }
 
     // Setup capabilities based on button count
-    await this.setupCapabilities();
+    try {
+      await this.setupCapabilities();
+    } catch (err) {
+      this.error(`setupCapabilities failed:`, err);
+    }
 
     // Register for updates from each button
     const app = this.homey.app as any;
@@ -82,7 +86,7 @@ class PushButtonDevice extends Homey.Device {
     for (let i = 0; i < this.buttonCount; i++) {
       const capability = BUTTON_CAPABILITIES[i];
       if (!this.hasCapability(capability)) {
-        await this.addCapability(capability).catch(this.error);
+        await this.addCapability(capability).catch((err) => this.error(`Failed to add ${capability}:`, err));
       }
     }
 
@@ -96,7 +100,7 @@ class PushButtonDevice extends Homey.Device {
 
     // Ensure alarm_battery is present
     if (!this.hasCapability('alarm_battery')) {
-      await this.addCapability('alarm_battery').catch(this.error);
+      await this.addCapability('alarm_battery').catch((err) => this.error(`Failed to add alarm_battery:`, err));
     }
   }
 
@@ -120,22 +124,24 @@ class PushButtonDevice extends Homey.Device {
   private createButtonCallback(buttonIndex: number): (value: IhcValue) => Promise<void> {
     return async (value: IhcValue) => {
       try {
+        const button = this.buttons[buttonIndex - 1];
         await this.setAvailable();
 
         if (value.type === 'boolean') {
-          const state = value.value;
+          const state = value.value as boolean;
           const capability = BUTTON_CAPABILITIES[buttonIndex - 1];
 
           // Get previous state
-          const button = this.buttons[buttonIndex - 1];
           const prevState = this.buttonStates.get(button.ihcId);
 
           // Update state
           await this.setCapabilityValue(capability, state).catch(this.error);
           this.buttonStates.set(button.ihcId, state);
 
-          // Handle button press (false -> true transition)
-          if (prevState === false && state === true) {
+          // Handle button press (false/undefined -> true transition)
+          // Treat undefined as false (button not pressed) for initial state
+          const wasPressed = prevState === true;
+          if (!wasPressed && state === true) {
             this.handleButtonPress(buttonIndex);
           }
 
@@ -156,6 +162,7 @@ class PushButtonDevice extends Homey.Device {
   private handleButtonPress(buttonIndex: number): void {
     const now = Date.now();
     const lastPress = this.lastPressTime.get(buttonIndex) || 0;
+    const timeSinceLastPress = now - lastPress;
 
     // Clear any existing long press timer
     const existingTimer = this.longPressTimers.get(buttonIndex);
@@ -167,11 +174,11 @@ class PushButtonDevice extends Homey.Device {
     this.longPressTriggered.set(buttonIndex, false);
 
     // Check for double press (two presses within window)
-    if (now - lastPress < DOUBLE_PRESS_WINDOW) {
+    if (timeSinceLastPress < DOUBLE_PRESS_WINDOW) {
       this.homey.flow
         .getDeviceTriggerCard('push_button_double_pressed')
         .trigger(this, { button: buttonIndex })
-        .catch(this.error);
+        .catch((err) => this.error(`Double press flow trigger failed:`, err));
       this.log(`Button ${buttonIndex} double pressed`);
       // Clear last press time to prevent triple-press being detected as another double
       this.lastPressTime.set(buttonIndex, 0);
@@ -183,7 +190,8 @@ class PushButtonDevice extends Homey.Device {
       this.homey.flow
         .getDeviceTriggerCard('push_button_pressed')
         .trigger(this, { button: buttonIndex })
-        .catch(this.error);
+        .catch((err) => this.error(`Single press flow trigger failed:`, err));
+      this.log(`Button ${buttonIndex} pressed`);
     }
 
     // Start long press timer
@@ -192,7 +200,7 @@ class PushButtonDevice extends Homey.Device {
       this.homey.flow
         .getDeviceTriggerCard('push_button_long_pressed')
         .trigger(this, { button: buttonIndex })
-        .catch(this.error);
+        .catch((err) => this.error(`Long press flow trigger failed:`, err));
       this.log(`Button ${buttonIndex} long pressed`);
     }, LONG_PRESS_THRESHOLD);
 
@@ -228,6 +236,7 @@ class PushButtonDevice extends Homey.Device {
         const capability = BUTTON_CAPABILITIES[i];
 
         const value = await app.api.getResourceValue(button.ihcId);
+
         if (value && value.type === 'boolean') {
           await this.setCapabilityValue(capability, value.value).catch(this.error);
           this.buttonStates.set(button.ihcId, value.value);
