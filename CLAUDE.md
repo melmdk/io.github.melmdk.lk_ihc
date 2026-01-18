@@ -309,6 +309,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Credits to Python IHC SDK (ihcsdk) and Home Assistant IHC integration
 - SVG icons for all drivers (icon.svg in assets folder)
 - Product-specific icons during pairing (dimmer/relay, outlet/relay, 4-btn/6-btn)
+- Auto-connect on app startup using saved credentials
+- Connection health monitoring (checks every 5 minutes)
+- Automatic reconnection on session expiry or connection loss
+
+#### Fixed
+- Connection errors after ~1 hour due to session expiry not being detected
+- Notification loop stopping without triggering reconnection
+- Batch polling silently failing without recovery
+- App restart not reconnecting to controller
 
 #### Changed
 - Device names now include room/group from IHC project
@@ -316,6 +325,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ESLint configuration updated for TypeScript and Node.js 16+
 - Pairing now shows product-appropriate icons per device type
 - Pairing flow simplified: removed redundant login screen (uses app settings credentials)
+- Improved session expiry detection in IHC API
 
 #### Removed
 - README.txt (replaced by README.md)

@@ -133,11 +133,15 @@ export class IhcApi {
    * Check if response indicates session expiry
    */
   private isSessionExpired(xml: string): boolean {
+    const lowerXml = xml.toLowerCase();
     // Check for common session expiry indicators in SOAP faults
-    return xml.includes('Unable to retrieve method')
-           || xml.includes('session')
-           || xml.includes('not authenticated')
-           || xml.includes('login required');
+    return lowerXml.includes('unable to retrieve method')
+           || lowerXml.includes('session expired')
+           || lowerXml.includes('not authenticated')
+           || lowerXml.includes('login required')
+           || lowerXml.includes('unauthorized')
+           || lowerXml.includes('fault')
+           || lowerXml.includes('invalid session');
   }
 
   /**
@@ -149,12 +153,15 @@ export class IhcApi {
 
       // Check if session expired
       if (this.isSessionExpired(response) && !this.reauthenticating) {
+        this.authenticated = false;
         this.reauthenticating = true;
         try {
           const reauthed = await this.authenticate();
           if (reauthed) {
             // Retry the original request
             return this.request(endpoint, action, body);
+          } else {
+            throw new Error('Re-authentication failed');
           }
         } finally {
           this.reauthenticating = false;
@@ -163,6 +170,9 @@ export class IhcApi {
 
       return response;
     } catch (error) {
+      // Mark as not authenticated on errors
+      this.authenticated = false;
+
       // On HTTP error, try re-authenticating
       if (!this.reauthenticating && this.config) {
         this.reauthenticating = true;

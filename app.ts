@@ -22,6 +22,7 @@ class IhcApp extends Homey.App {
   public api!: IhcApi;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private batchPollTimer: NodeJS.Timeout | null = null;
+  private healthCheckTimer: NodeJS.Timeout | null = null;
   private notificationLoopRunning = false;
   private notificationLoopShouldStop = false;
   private notificationsEnabled = false;
@@ -31,6 +32,9 @@ class IhcApp extends Homey.App {
   private batteryCheckTimer: NodeJS.Timeout | null = null;
   private batteryCheckInterval = 60 * 60 * 1000; // Check every hour
   private lowBatterySensorNames = new Set<string>();
+  private healthCheckInterval = 5 * 60 * 1000; // Check connection every 5 minutes
+  private currentConfig: IhcConfig | null = null;
+  private consecutivePollErrors = 0;
 
   async onInit() {
     this.api = new IhcApi();
@@ -39,6 +43,32 @@ class IhcApp extends Homey.App {
     // Register flow cards
     this.registerFlowActions();
     this.registerFlowConditions();
+
+    // Auto-connect using saved credentials
+    await this.autoConnect();
+  }
+
+  /**
+   * Auto-connect using saved credentials from app settings
+   */
+  private async autoConnect(): Promise<void> {
+    const controllerUrl = this.homey.settings.get('controllerUrl');
+    const username = this.homey.settings.get('username');
+    const password = this.homey.settings.get('password');
+
+    if (controllerUrl && username && password) {
+      this.log('Auto-connecting with saved credentials...');
+      const config: IhcConfig = { url: controllerUrl, username, password };
+      this.currentConfig = config;
+      const success = await this.connect(config);
+      if (success) {
+        this.log('Auto-connect successful');
+      } else {
+        this.log('Auto-connect failed, will retry on device registration');
+      }
+    } else {
+      this.log('No saved credentials, waiting for configuration');
+    }
   }
 
   /**
@@ -48,6 +78,12 @@ class IhcApp extends Homey.App {
     const isNewResource = ![...this.registeredDevices.values()].some((d) => d.resourceId === resourceId);
     this.registeredDevices.set(deviceId, { resourceId, callback });
     this.log(`Registered device ${deviceId} for updates (resource: ${resourceId})`);
+
+    // Try to connect if not authenticated and we have config
+    if (!this.api.isAuthenticated() && this.currentConfig) {
+      this.log('Not connected, attempting to connect...');
+      this.connect(this.currentConfig).catch(this.error.bind(this));
+    }
 
     // Start notification loop if authenticated and not running
     if (this.api.isAuthenticated() && !this.notificationLoopRunning) {
@@ -262,13 +298,19 @@ class IhcApp extends Homey.App {
         if (changes && changes.length > 0) {
           consecutiveErrors = 0;
           this.dispatchChangesToDevices(changes);
+        } else if (changes === null) {
+          // null indicates an error occurred
+          consecutiveErrors++;
+        } else {
+          // Empty array is normal (timeout with no changes)
+          consecutiveErrors = 0;
         }
       } catch (error) {
         consecutiveErrors++;
         this.error(`Notification loop error (${consecutiveErrors}/${maxErrors}):`, error);
 
         if (consecutiveErrors >= maxErrors) {
-          this.log('Too many notification errors, stopping loop');
+          this.log('Too many notification errors, triggering reconnection');
           break;
         }
 
@@ -285,6 +327,12 @@ class IhcApp extends Homey.App {
     this.notificationLoopRunning = false;
     this.notificationsEnabled = false;
     this.log('Notification loop stopped');
+
+    // Trigger reconnection if we stopped due to errors (not manual stop)
+    if (!this.notificationLoopShouldStop && this.currentConfig && this.registeredDevices.size > 0) {
+      this.log('Notification loop failed, starting reconnection...');
+      this.triggerReconnect();
+    }
   }
 
   /**
@@ -348,7 +396,16 @@ class IhcApp extends Homey.App {
    * Perform batch poll for all registered devices
    */
   private async doBatchPoll(): Promise<void> {
-    if (!this.api.isAuthenticated() || this.registeredDevices.size === 0) {
+    if (this.registeredDevices.size === 0) {
+      return;
+    }
+
+    // If not authenticated, try to reconnect
+    if (!this.api.isAuthenticated()) {
+      if (this.currentConfig && !this.reconnectTimer) {
+        this.log('Batch poll: not authenticated, triggering reconnection');
+        this.triggerReconnect();
+      }
       return;
     }
 
@@ -358,6 +415,21 @@ class IhcApp extends Homey.App {
     try {
       // Fetch all values in one request
       const values = await this.api.getResourceValues(resourceIds);
+
+      // Check if we got any values back
+      if (values.size === 0 && resourceIds.length > 0) {
+        this.consecutivePollErrors++;
+        this.log(`Batch poll returned no values (${this.consecutivePollErrors}/3)`);
+
+        if (this.consecutivePollErrors >= 3) {
+          this.log('Too many empty poll responses, triggering reconnection');
+          this.triggerReconnect();
+        }
+        return;
+      }
+
+      // Reset error counter on success
+      this.consecutivePollErrors = 0;
 
       // Dispatch to devices
       for (const [deviceId, device] of this.registeredDevices) {
@@ -371,7 +443,13 @@ class IhcApp extends Homey.App {
         }
       }
     } catch (error) {
-      this.error('Batch poll failed:', error);
+      this.consecutivePollErrors++;
+      this.error(`Batch poll failed (${this.consecutivePollErrors}/3):`, error);
+
+      if (this.consecutivePollErrors >= 3) {
+        this.log('Too many batch poll errors, triggering reconnection');
+        this.triggerReconnect();
+      }
     }
   }
 
@@ -472,6 +550,7 @@ class IhcApp extends Homey.App {
    * Configure and connect to IHC controller
    */
   async connect(config: IhcConfig): Promise<boolean> {
+    this.currentConfig = config;
     this.api.configure(config);
 
     try {
@@ -479,6 +558,10 @@ class IhcApp extends Homey.App {
       if (success) {
         this.log(`Connected to IHC controller at ${config.url}`);
         this.stopReconnect();
+        this.consecutivePollErrors = 0;
+
+        // Start health check to detect session expiry
+        this.startHealthCheck();
 
         // Start notification loop if we have registered devices
         if (this.registeredDevices.size > 0 && !this.notificationLoopRunning) {
@@ -489,6 +572,9 @@ class IhcApp extends Homey.App {
         if (this.registeredBatteryDevices.size > 0 && !this.batteryCheckTimer) {
           this.startBatteryChecking();
         }
+
+        // Emit connected event
+        this.homey.emit('ihc:connected');
       }
       return success;
     } catch (error) {
@@ -498,18 +584,37 @@ class IhcApp extends Homey.App {
   }
 
   /**
+   * Trigger reconnection (used internally when connection is lost)
+   */
+  private triggerReconnect(): void {
+    if (this.currentConfig && !this.reconnectTimer) {
+      this.log('Triggering reconnection...');
+      this.stopNotificationLoop();
+      this.stopHealthCheck();
+      this.startReconnect(this.currentConfig);
+    }
+  }
+
+  /**
    * Start reconnection attempts
    */
   startReconnect(config: IhcConfig, intervalMs = 30000): void {
     this.stopReconnect();
-    this.reconnectTimer = this.homey.setInterval(async () => {
-      this.log('Attempting to reconnect to IHC controller...');
-      const success = await this.connect(config);
-      if (success) {
-        this.stopReconnect();
-        this.homey.emit('ihc:connected');
+    this.currentConfig = config;
+
+    // Try immediately first
+    this.connect(config).then((success) => {
+      if (!success) {
+        this.log(`Reconnect failed, will retry every ${intervalMs / 1000}s`);
+        this.reconnectTimer = this.homey.setInterval(async () => {
+          this.log('Attempting to reconnect to IHC controller...');
+          const connected = await this.connect(config);
+          if (connected) {
+            this.stopReconnect();
+          }
+        }, intervalMs);
       }
-    }, intervalMs);
+    }).catch(this.error.bind(this));
   }
 
   /**
@@ -522,11 +627,58 @@ class IhcApp extends Homey.App {
     }
   }
 
+  /**
+   * Start connection health check
+   * Periodically verifies the session is still valid
+   */
+  private startHealthCheck(): void {
+    this.stopHealthCheck();
+
+    this.log('Starting connection health check');
+    this.healthCheckTimer = this.homey.setInterval(async () => {
+      await this.doHealthCheck();
+    }, this.healthCheckInterval);
+  }
+
+  /**
+   * Stop connection health check
+   */
+  private stopHealthCheck(): void {
+    if (this.healthCheckTimer) {
+      this.homey.clearInterval(this.healthCheckTimer);
+      this.healthCheckTimer = null;
+    }
+  }
+
+  /**
+   * Perform health check - verify session is still valid
+   */
+  private async doHealthCheck(): Promise<void> {
+    if (!this.api.isAuthenticated()) {
+      this.log('Health check: not authenticated');
+      this.triggerReconnect();
+      return;
+    }
+
+    try {
+      // Try to get system info - this will fail if session expired
+      const info = await this.api.getSystemInfo();
+      if (!info) {
+        this.log('Health check: failed to get system info, session may have expired');
+        this.triggerReconnect();
+      }
+    } catch (error) {
+      this.error('Health check failed:', error);
+      this.triggerReconnect();
+    }
+  }
+
   async onUninit() {
     this.stopReconnect();
     this.stopBatchPolling();
     this.stopNotificationLoop();
     this.stopBatteryChecking();
+    this.stopHealthCheck();
   }
 }
 
