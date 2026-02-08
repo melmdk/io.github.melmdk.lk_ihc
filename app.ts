@@ -364,6 +364,10 @@ class IhcApp extends Homey.App {
     if (this.notificationLoopRunning) {
       this.log('Stopping notification loop');
       this.notificationLoopShouldStop = true;
+      // Reset running flag immediately so connect() can start a new loop
+      // The old loop will exit on its next iteration when it checks notificationLoopShouldStop
+      this.notificationLoopRunning = false;
+      this.notificationsEnabled = false;
     }
   }
 

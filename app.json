@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "io.github.melmdk.lk_ihc",
-  "version": "0.9.0",
+  "version": "0.9.2",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [
@@ -153,6 +153,18 @@
             "type": "device",
             "name": "device",
             "filter": "driver_id=push-button"
+          },
+          {
+            "type": "autocomplete",
+            "name": "button",
+            "title": {
+              "en": "Button",
+              "da": "Knap"
+            },
+            "placeholder": {
+              "en": "Select button...",
+              "da": "Vælg knap..."
+            }
           }
         ],
         "tokens": [
@@ -186,6 +198,18 @@
             "type": "device",
             "name": "device",
             "filter": "driver_id=push-button"
+          },
+          {
+            "type": "autocomplete",
+            "name": "button",
+            "title": {
+              "en": "Button",
+              "da": "Knap"
+            },
+            "placeholder": {
+              "en": "Select button...",
+              "da": "Vælg knap..."
+            }
           }
         ],
         "tokens": [
@@ -219,6 +243,18 @@
             "type": "device",
             "name": "device",
             "filter": "driver_id=push-button"
+          },
+          {
+            "type": "autocomplete",
+            "name": "button",
+            "title": {
+              "en": "Button",
+              "da": "Knap"
+            },
+            "placeholder": {
+              "en": "Select button...",
+              "da": "Vælg knap..."
+            }
           }
         ],
         "tokens": [
@@ -774,6 +810,28 @@
               "value": 4,
               "min": 4,
               "max": 6
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Maintenance",
+            "da": "Vedligeholdelse"
+          },
+          "children": [
+            {
+              "id": "resetBattery",
+              "type": "checkbox",
+              "label": {
+                "en": "Reset battery warning",
+                "da": "Nulstil batteriadvarsel"
+              },
+              "hint": {
+                "en": "Check and save to clear the low battery warning after replacing the battery",
+                "da": "Markér og gem for at fjerne advarsel om lavt batteri efter batteriudskiftning"
+              },
+              "value": false
             }
           ]
         }
