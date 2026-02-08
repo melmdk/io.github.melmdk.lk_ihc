@@ -21,6 +21,35 @@ interface PushButtonProduct {
 
 class PushButtonDriver extends Homey.Driver {
   async onInit() {
+    // Register flow card listeners for all push button trigger cards
+    const triggerCards = [
+      'push_button_pressed',
+      'push_button_long_pressed',
+      'push_button_double_pressed',
+    ];
+
+    for (const cardId of triggerCards) {
+      const card = this.homey.flow.getDeviceTriggerCard(cardId);
+
+      // Run listener: only fire if the selected button matches
+      card.registerRunListener(async (args, state) => {
+        return args.button?.id === state.button;
+      });
+
+      // Autocomplete: show buttons 1-N based on device's button count
+      card.registerArgumentAutocompleteListener('button', async (query, args) => {
+        const buttonCount = args.device?.getSetting('buttonCount') || 4;
+        const buttons = [];
+        for (let i = 1; i <= buttonCount; i++) {
+          buttons.push({
+            id: i,
+            name: `Button ${i}`,
+          });
+        }
+        return buttons.filter((b) => b.name.toLowerCase().includes(query.toLowerCase()));
+      });
+    }
+
     this.log('Push button driver initialized');
   }
 

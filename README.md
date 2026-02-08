@@ -124,9 +124,11 @@ Resource IDs are typically displayed in hexadecimal (e.g., `0x1234`) but should 
 | Switch turned off | Switch | Fires when switch turns off |
 | Alarm triggered | Binary Sensor | Fires when sensor activates |
 | Alarm cleared | Binary Sensor | Fires when sensor deactivates |
-| Push button pressed | Push Button | Fires when button is pressed |
-| Push button long pressed | Push Button | Fires when button is held for >1 second |
-| Push button double pressed | Push Button | Fires when button is pressed twice within 500ms |
+| Push button pressed | Push Button | Fires when selected button is pressed |
+| Push button long pressed | Push Button | Fires when selected button is held for >1 second |
+| Push button double pressed | Push Button | Fires when selected button is pressed twice within 500ms |
+
+> **Note:** Push button flow triggers include a button selector that adapts to the device (4 or 6 buttons).
 
 ### Conditions
 

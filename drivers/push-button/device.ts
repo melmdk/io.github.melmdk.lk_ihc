@@ -177,7 +177,7 @@ class PushButtonDevice extends Homey.Device {
     if (timeSinceLastPress < DOUBLE_PRESS_WINDOW) {
       this.homey.flow
         .getDeviceTriggerCard('push_button_double_pressed')
-        .trigger(this, { button: buttonIndex })
+        .trigger(this, { button: buttonIndex }, { button: buttonIndex })
         .catch((err) => this.error(`Double press flow trigger failed:`, err));
       this.log(`Button ${buttonIndex} double pressed`);
       // Clear last press time to prevent triple-press being detected as another double
@@ -189,7 +189,7 @@ class PushButtonDevice extends Homey.Device {
       // Fire single press trigger
       this.homey.flow
         .getDeviceTriggerCard('push_button_pressed')
-        .trigger(this, { button: buttonIndex })
+        .trigger(this, { button: buttonIndex }, { button: buttonIndex })
         .catch((err) => this.error(`Single press flow trigger failed:`, err));
       this.log(`Button ${buttonIndex} pressed`);
     }
@@ -199,7 +199,7 @@ class PushButtonDevice extends Homey.Device {
       this.longPressTriggered.set(buttonIndex, true);
       this.homey.flow
         .getDeviceTriggerCard('push_button_long_pressed')
-        .trigger(this, { button: buttonIndex })
+        .trigger(this, { button: buttonIndex }, { button: buttonIndex })
         .catch((err) => this.error(`Long press flow trigger failed:`, err));
       this.log(`Button ${buttonIndex} long pressed`);
     }, LONG_PRESS_THRESHOLD);
@@ -258,6 +258,15 @@ class PushButtonDevice extends Homey.Device {
     if (changedKeys.includes('buttonCount')) {
       this.buttonCount = newSettings.buttonCount as number;
       await this.setupCapabilities();
+    }
+
+    if (changedKeys.includes('resetBattery') && newSettings.resetBattery === true) {
+      // Clear alarm on device
+      await this.setCapabilityValue('alarm_battery', false).catch(this.error);
+      this.log(`Battery warning cleared for ${this.getName()}`);
+
+      // Reset the checkbox back to unchecked
+      await this.setSettings({ resetBattery: false }).catch(this.error);
     }
   }
 

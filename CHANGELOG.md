@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.9.1] - 2026-02-08
+
+### Added
+- Wireless push button support (`_0x4102` 4-btn, `_0x4103` 6-btn) as binary sensors
+- Long press flow trigger (button held >1 second)
+- Double press flow trigger (two presses within 500ms)
+- Button number selector in flow triggers (autocomplete, adapts to 4/6-button devices)
+- Reset battery warning in device settings (clears alarm after battery replacement)
+- Improved device naming: `{Group} - {DeviceType}` format
+- Comprehensive README.md with full documentation
+- CHANGELOG.md
+- Credits to Python IHC SDK (ihcsdk) and Home Assistant IHC integration
+- SVG icons for all drivers (icon.svg in assets folder)
+- Product-specific icons during pairing (dimmer/relay, outlet/relay, 4-btn/6-btn)
+- Auto-connect on app startup using saved credentials
+- Connection health monitoring (checks every 5 minutes)
+- Automatic reconnection on session expiry or connection loss
+
+### Fixed
+- Push button notifications not working (XML format mismatch with IHC controller)
+- Battery warnings persisting after battery replacement (now only considers last 48h)
+- Connection errors after ~1 hour due to session expiry not being detected
+- Notification loop stopping without triggering reconnection
+- Batch polling silently failing without recovery
+- App restart not reconnecting to controller
+
+### Changed
+- Device names now include room/group from IHC project
+- Custom node names from IHC project are preserved
+- ESLint configuration updated for TypeScript and Node.js 16+
+- Pairing now shows product-appropriate icons per device type
+- Pairing flow simplified: removed redundant login screen (uses app settings credentials)
+- Improved session expiry detection in IHC API
+
+### Removed
+- README.txt (replaced by README.md)
+
+## [0.9.0] - 2026-01-15
+
+### Added
+- Initial release
+- Light driver (dimmable and relay)
+- Switch driver (relay and outlet)
+- Binary sensor driver (contact, motion, smoke, leak)
+- Sensor driver (temperature, humidity, luminance)
+- SOAP API client with session handling
+- Long-polling for real-time updates
+- Batch polling fallback (30s interval)
+- Auto-discovery from IHC project XML
+- Flow cards (triggers, conditions, actions)
+- App settings page with connection test
+- Event-driven updates via `waitForResourceValueChanges()`
+- Initial sync on device startup
+- Automatic re-authentication on session expiry
+- Retry logic for transient errors

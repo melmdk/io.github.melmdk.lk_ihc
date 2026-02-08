@@ -602,20 +602,43 @@ export class IhcApi {
   }
 
   /**
+   * Clear the user log on the controller
+   * This removes old battery warnings so they don't re-trigger after battery replacement
+   */
+  async clearUserLog(): Promise<boolean> {
+    const body = this.buildSoapEnvelope(`
+    <clearUserLog1 xmlns="${NAMESPACES.UTCS}" />`);
+
+    try {
+      await this.authenticatedRequest(ENDPOINTS.CONFIGURATION, 'clearUserLog', body);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Parse user log for battery low warnings
-   * Returns array of sensor names with low battery
-   * Log format: Sensoren "Group / Name (Position)" melder lavt batteriniveau.
+   * Only considers warnings from the last 48 hours so that replaced batteries
+   * are automatically cleared when the controller stops logging new warnings.
+   * Log format: 2026.01.15 09:18:00\tAdvarsel\tSensoren "Name" melder lavt batteriniveau.
    */
   parseBatteryWarnings(logText: string): string[] {
     const lowBatterySensors: string[] = [];
+    const cutoff = Date.now() - 48 * 60 * 60 * 1000; // 48 hours ago
 
-    // Danish format: Sensoren "Name" melder lavt batteriniveau
-    // Extract the quoted sensor name
-    const pattern = /Sensoren\s+"([^"]+)"\s+melder\s+lavt\s+batteriniveau/gi;
+    // Match timestamp + battery warning on the same line
+    const pattern = /(\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2})\t\S+\tSensoren\s+"([^"]+)"\s+melder\s+lavt\s+batteriniveau/gi;
 
     let match;
     while ((match = pattern.exec(logText)) !== null) {
-      const sensorName = match[1];
+      const timestamp = match[1]; // e.g. "2026.01.15 09:18:00"
+      const sensorName = match[2];
+
+      // Parse timestamp: "2026.01.15 09:18:00" -> Date
+      const entryTime = new Date(timestamp.replace(/\./g, '-')).getTime();
+      if (entryTime < cutoff) continue;
+
       if (!lowBatterySensors.includes(sensorName)) {
         lowBatterySensors.push(sensorName);
       }

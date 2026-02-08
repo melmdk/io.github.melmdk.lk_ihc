@@ -75,6 +75,28 @@
           "max": 6
         }
       ]
+    },
+    {
+      "type": "group",
+      "label": {
+        "en": "Maintenance",
+        "da": "Vedligeholdelse"
+      },
+      "children": [
+        {
+          "id": "resetBattery",
+          "type": "checkbox",
+          "label": {
+            "en": "Reset battery warning",
+            "da": "Nulstil batteriadvarsel"
+          },
+          "hint": {
+            "en": "Check and save to clear the low battery warning after replacing the battery",
+            "da": "Markér og gem for at fjerne advarsel om lavt batteri efter batteriudskiftning"
+          },
+          "value": false
+        }
+      ]
     }
   ]
 }
