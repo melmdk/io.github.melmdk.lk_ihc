@@ -1,0 +1,9 @@
+ref/
+plans/
+*.ts
+!*.d.ts
+tsconfig.json
+.eslintrc.json
+test_button.py
+CLAUDE.md
+.claude/
