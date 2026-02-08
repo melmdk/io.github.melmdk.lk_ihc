@@ -35,6 +35,8 @@ class IhcApp extends Homey.App {
   private healthCheckInterval = 5 * 60 * 1000; // Check connection every 5 minutes
   private currentConfig: IhcConfig | null = null;
   private consecutivePollErrors = 0;
+  private pendingValueRequests = new Map<number, Array<{ resolve: (v: IhcValue | null) => void; reject: (e: Error) => void }>>();
+  private batchRequestScheduled = false;
 
   async onInit() {
     this.api = new IhcApi();
@@ -96,6 +98,50 @@ class IhcApp extends Homey.App {
     // Start batch polling as fallback if not already running
     if (!this.batchPollTimer && this.registeredDevices.size > 0) {
       this.startBatchPolling();
+    }
+  }
+
+  /**
+   * Request a resource value, batched with other concurrent requests.
+   * All calls within the same microtask are combined into a single getResourceValues() SOAP call.
+   */
+  requestResourceValue(resourceId: number): Promise<IhcValue | null> {
+    return new Promise((resolve, reject) => {
+      if (!this.pendingValueRequests.has(resourceId)) {
+        this.pendingValueRequests.set(resourceId, []);
+      }
+      this.pendingValueRequests.get(resourceId)!.push({ resolve, reject });
+
+      if (!this.batchRequestScheduled) {
+        this.batchRequestScheduled = true;
+        Promise.resolve().then(() => this.flushPendingRequests());
+      }
+    });
+  }
+
+  /**
+   * Flush all pending value requests in a single batch call
+   */
+  private async flushPendingRequests(): Promise<void> {
+    this.batchRequestScheduled = false;
+    const pending = new Map(this.pendingValueRequests);
+    this.pendingValueRequests.clear();
+
+    const resourceIds = [...pending.keys()];
+    try {
+      const values = await this.api.getResourceValues(resourceIds);
+      for (const [resourceId, waiters] of pending) {
+        const value = values.get(resourceId) || null;
+        for (const waiter of waiters) {
+          waiter.resolve(value);
+        }
+      }
+    } catch (error) {
+      for (const waiters of pending.values()) {
+        for (const waiter of waiters) {
+          waiter.reject(error as Error);
+        }
+      }
     }
   }
 
@@ -582,11 +628,11 @@ class IhcApp extends Homey.App {
           this.startBatteryChecking();
         }
 
-        // Schedule a re-enable of notifications after all devices have registered
-        // This ensures push buttons etc. that register late are included
+        // Re-enable notifications after all devices have finished registering
+        // Device onInit() calls happen concurrently, so wait for them to settle
         this.homey.setTimeout(async () => {
           if (this.notificationLoopRunning && this.registeredDevices.size > 0) {
-            this.log('Re-enabling notifications after device registration delay...');
+            this.log('Re-enabling notifications for all registered devices...');
             await this.enableNotificationsForAllDevices();
           }
         }, 5000);

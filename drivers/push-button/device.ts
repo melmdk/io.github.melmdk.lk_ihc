@@ -72,7 +72,7 @@ class PushButtonDevice extends Homey.Device {
     const ihcName = store.ihcName || this.getName();
     app.registerBatteryDevice(data.id, ihcName, this.onBatteryUpdate.bind(this));
 
-    // Initial sync
+    // Initial sync (batched with other concurrent device inits via DataLoader)
     await this.syncState();
 
     this.log(`Push button initialized: ${this.getName()} (${this.buttonCount} buttons)`);
@@ -220,7 +220,7 @@ class PushButtonDevice extends Homey.Device {
   }
 
   /**
-   * Sync state from IHC controller
+   * Sync state from IHC controller (uses DataLoader for batched requests)
    */
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
@@ -231,15 +231,19 @@ class PushButtonDevice extends Homey.Device {
     }
 
     try {
-      for (let i = 0; i < this.buttons.length && i < this.buttonCount; i++) {
-        const button = this.buttons[i];
-        const capability = BUTTON_CAPABILITIES[i];
+      const activeButtons = this.buttons.slice(0, this.buttonCount);
+      const values = await Promise.all(
+        activeButtons.map((b) => app.requestResourceValue(b.ihcId)),
+      );
 
-        const value = await app.api.getResourceValue(button.ihcId);
+      for (let i = 0; i < activeButtons.length; i++) {
+        const button = activeButtons[i];
+        const capability = BUTTON_CAPABILITIES[i];
+        const value = values[i];
 
         if (value && value.type === 'boolean') {
-          await this.setCapabilityValue(capability, value.value).catch(this.error);
-          this.buttonStates.set(button.ihcId, value.value);
+          await this.setCapabilityValue(capability, value.value as boolean).catch(this.error);
+          this.buttonStates.set(button.ihcId, value.value as boolean);
         }
       }
 

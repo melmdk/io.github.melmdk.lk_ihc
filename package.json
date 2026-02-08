@@ -1,8 +1,9 @@
 {
   "name": "io.github.melmdk.lk_ihc",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "scripts": {
     "build": "tsc",
+    "postinstall": "rm -f node_modules/xml2js/lib/xml2js.bc.js",
     "lint": "eslint --ext .js,.ts --ignore-path .gitignore ."
   },
   "dependencies": {

@@ -4,6 +4,19 @@ plans/
 !*.d.ts
 tsconfig.json
 .eslintrc.json
-test_button.py
 CLAUDE.md
 .claude/
+.github/
+
+# Test files
+test_button.py
+test-ihc.*
+
+# Not needed at runtime
+package-lock.json
+CHANGELOG.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+
+# xml2js browser bundle (3.3MB, unused in Node.js)
+**/xml2js.bc.js

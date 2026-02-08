@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.3] - 2026-02-08
+
+### Changed
+- Device initial sync batched into single SOAP call via DataLoader pattern (was N individual calls)
+- Concurrent re-authentication attempts coalesced into shared promise (was broken boolean mutex)
+- Errors in project parser now propagate to callers instead of being silently swallowed
+- App archive reduced from 7.37 MB to ~4.4 MB (40% smaller)
+
+### Fixed
+- Push button notifications not registering after startup (notification re-enablement accidentally removed)
+- Concurrent requests failing silently during re-authentication
+- Device startup blocking on sequential resource value requests
+
+### Removed
+- Unused xml2js browser bundle (3.3 MB) from app archive
+- Test file, docs, and dev files from app archive
+
 ## [0.9.2] - 2026-02-08
 
 ### Fixed

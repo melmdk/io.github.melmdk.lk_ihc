@@ -17,7 +17,7 @@ export class IhcApi {
   private config: IhcConfig | null = null;
   private cookies: string[] = [];
   private authenticated = false;
-  private reauthenticating = false;
+  private reauthPromise: Promise<boolean> | null = null;
 
   /**
    * Build SOAP envelope
@@ -145,44 +145,44 @@ export class IhcApi {
   }
 
   /**
+   * Re-authenticate, coalescing concurrent attempts into a single request
+   */
+  private async reauthenticate(): Promise<boolean> {
+    if (this.reauthPromise) {
+      return this.reauthPromise;
+    }
+
+    this.reauthPromise = this.authenticate().finally(() => {
+      this.reauthPromise = null;
+    });
+
+    return this.reauthPromise;
+  }
+
+  /**
    * Make authenticated request with auto re-authentication on session expiry
    */
   private async authenticatedRequest(endpoint: string, action: string, body: string): Promise<string> {
     try {
       const response = await this.request(endpoint, action, body);
 
-      // Check if session expired
-      if (this.isSessionExpired(response) && !this.reauthenticating) {
+      if (this.isSessionExpired(response)) {
         this.authenticated = false;
-        this.reauthenticating = true;
-        try {
-          const reauthed = await this.authenticate();
-          if (reauthed) {
-            // Retry the original request
-            return this.request(endpoint, action, body);
-          } else {
-            throw new Error('Re-authentication failed');
-          }
-        } finally {
-          this.reauthenticating = false;
+        const reauthed = await this.reauthenticate();
+        if (reauthed) {
+          return this.request(endpoint, action, body);
         }
+        throw new Error('Re-authentication failed');
       }
 
       return response;
     } catch (error) {
-      // Mark as not authenticated on errors
       this.authenticated = false;
 
-      // On HTTP error, try re-authenticating
-      if (!this.reauthenticating && this.config) {
-        this.reauthenticating = true;
-        try {
-          const reauthed = await this.authenticate();
-          if (reauthed) {
-            return this.request(endpoint, action, body);
-          }
-        } finally {
-          this.reauthenticating = false;
+      if (this.config) {
+        const reauthed = await this.reauthenticate();
+        if (reauthed) {
+          return this.request(endpoint, action, body);
         }
       }
       throw error;

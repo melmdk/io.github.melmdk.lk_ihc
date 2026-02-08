@@ -20,11 +20,11 @@ class SwitchDevice extends Homey.Device {
 
     this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
 
-    // Register for batch polling
+    // Register for ongoing updates
     const app = this.homey.app as any;
     app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
 
-    // Initial state sync
+    // Initial sync (batched with other concurrent device inits via DataLoader)
     await this.syncState();
 
     this.log(`Switch device initialized: ${this.getName()} (resource: ${this.resourceId})`);
@@ -88,7 +88,7 @@ class SwitchDevice extends Homey.Device {
     }
 
     try {
-      const value = await app.api.getResourceValue(this.resourceId);
+      const value = await app.requestResourceValue(this.resourceId);
 
       if (value === null) {
         this.setUnavailable('Failed to read resource value');

@@ -40,69 +40,55 @@ export class IhcProjectParser {
    * Uses single request method (less complex than segmented)
    */
   async downloadProject(): Promise<string | null> {
-    try {
-      // Get base64 encoded, compressed project data
-      const base64Data = await this.api.getProject();
-      if (!base64Data) {
-        return null;
-      }
-
-      // Decode base64
-      const compressedData = Buffer.from(base64Data, 'base64');
-
-      // Decompress with gzip wrapper (windowBits = 16 + MAX_WBITS = 31)
-      const projectXml = zlib.gunzipSync(compressedData).toString('latin1');
-
-      return projectXml;
-    } catch (error) {
-      console.error('Failed to download project:', error);
+    // Get base64 encoded, compressed project data
+    const base64Data = await this.api.getProject();
+    if (!base64Data) {
       return null;
     }
+
+    // Decode base64
+    const compressedData = Buffer.from(base64Data, 'base64');
+
+    // Decompress with gzip wrapper (windowBits = 16 + MAX_WBITS = 31)
+    return zlib.gunzipSync(compressedData).toString('latin1');
   }
 
   /**
    * Download project using segmented approach (for large projects)
    */
   async downloadProjectSegmented(): Promise<string | null> {
-    try {
-      // Get project info for version numbers
-      const projectInfo = await this.api.getProjectInfo();
-      if (!projectInfo) {
-        return null;
-      }
-
-      // Get number of segments
-      const numSegments = await this.api.getProjectNumberOfSegments();
-      if (numSegments === 0) {
-        return null;
-      }
-
-      // Download all segments
-      const segments: Buffer[] = [];
-      for (let i = 0; i < numSegments; i++) {
-        const segmentData = await this.api.getProjectSegment(
-          i,
-          projectInfo.projectMajorRevision,
-          projectInfo.projectMinorRevision,
-        );
-        if (!segmentData) {
-          return null;
-        }
-        // Each segment is base64 encoded but NOT individually compressed
-        segments.push(Buffer.from(segmentData, 'base64'));
-      }
-
-      // Concatenate all segments
-      const compressedData = Buffer.concat(segments);
-
-      // Decompress with gzip wrapper
-      const projectXml = zlib.gunzipSync(compressedData).toString('latin1');
-
-      return projectXml;
-    } catch (error) {
-      console.error('Failed to download project (segmented):', error);
+    // Get project info for version numbers
+    const projectInfo = await this.api.getProjectInfo();
+    if (!projectInfo) {
       return null;
     }
+
+    // Get number of segments
+    const numSegments = await this.api.getProjectNumberOfSegments();
+    if (numSegments === 0) {
+      return null;
+    }
+
+    // Download all segments
+    const segments: Buffer[] = [];
+    for (let i = 0; i < numSegments; i++) {
+      const segmentData = await this.api.getProjectSegment(
+        i,
+        projectInfo.projectMajorRevision,
+        projectInfo.projectMinorRevision,
+      );
+      if (!segmentData) {
+        return null;
+      }
+      // Each segment is base64 encoded but NOT individually compressed
+      segments.push(Buffer.from(segmentData, 'base64'));
+    }
+
+    // Concatenate all segments
+    const compressedData = Buffer.concat(segments);
+
+    // Decompress with gzip wrapper
+    return zlib.gunzipSync(compressedData).toString('latin1');
   }
 
   /**
@@ -120,74 +106,70 @@ export class IhcProjectParser {
 
     const devices: DiscoveredDevice[] = [];
 
-    try {
-      // Parse XML
-      const project = await parseStringPromise(xml, {
-        explicitArray: true,
-        mergeAttrs: true,
-        explicitRoot: false,
-      });
+    // Parse XML
+    const project = await parseStringPromise(xml, {
+      explicitArray: true,
+      mergeAttrs: true,
+      explicitRoot: false,
+    });
 
-      // Find all groups
-      const groups = this.findAllGroups(project);
+    // Find all groups
+    const groups = this.findAllGroups(project);
 
-      for (const group of groups) {
-        const groupName = group.name?.[0] || 'Unknown';
+    for (const group of groups) {
+      const groupName = group.name?.[0] || 'Unknown';
 
-        // Search for products matching our mappings
-        for (const [productIdentifier, mapping] of Object.entries(PRODUCT_MAPPINGS)) {
-          const products = this.findProductsByIdentifier(group, productIdentifier);
+      // Search for products matching our mappings
+      for (const [productIdentifier, mapping] of Object.entries(PRODUCT_MAPPINGS)) {
+        const products = this.findProductsByIdentifier(group, productIdentifier);
 
-          for (const product of products) {
-            const productId = this.extractId(product.id);
-            const productName = product.name?.[0] || '';
-            const productNote = product.note?.[0] || '';
-            const productPosition = product.position?.[0] || '';
+        for (const product of products) {
+          const productId = this.extractId(product.id);
+          const productName = product.name?.[0] || '';
+          const productNote = product.note?.[0] || '';
+          const productPosition = product.position?.[0] || '';
 
-            // Find resource nodes (inputs/outputs)
-            const nodes = this.findResourceNodes(product, mapping.node);
+          // Find resource nodes (inputs/outputs)
+          const nodes = this.findResourceNodes(product, mapping.node);
 
-            for (const node of nodes) {
-              // Skip settings nodes
-              if (node.setting?.[0] === 'yes') {
-                continue;
-              }
-
-              const ihcId = this.extractId(node.id);
-              if (ihcId === 0) continue;
-
-              const nodeName = node.name?.[0] || '';
-              // Build descriptive name: "Group - DeviceType" or "Group - NodeName"
-              // Use custom node name if different from product name, otherwise use product type
-              const typeName = mapping.name;
-              let deviceName: string;
-              if (nodeName && nodeName !== productName && nodeName !== typeName) {
-                // User has set a custom name for this node
-                deviceName = `${groupName} - ${nodeName}`;
-              } else {
-                // Use the device type name from our mappings
-                deviceName = `${groupName} - ${typeName}`;
-              }
-
-              devices.push({
-                ihcId,
-                productId,
-                name: deviceName,
-                note: productNote,
-                position: productPosition,
-                group: groupName,
-                model: productIdentifier,
-                deviceClass: mapping.deviceClass,
-                dimmable: mapping.dimmable,
-                sensorType: mapping.sensorType,
-                measureType: mapping.measureType,
-              });
+          for (const node of nodes) {
+            // Skip settings nodes
+            if (node.setting?.[0] === 'yes') {
+              continue;
             }
+
+            const ihcId = this.extractId(node.id);
+            if (ihcId === 0) continue;
+
+            const nodeName = node.name?.[0] || '';
+            // Build descriptive name: "Group - DeviceType" or "Group - NodeName"
+            // Use custom node name if different from product name, otherwise use product type
+            const typeName = mapping.name;
+            let deviceName: string;
+            if (nodeName && nodeName !== productName && nodeName !== typeName) {
+              // User has set a custom name for this node
+              deviceName = `${groupName} - ${nodeName}`;
+            } else {
+              // Use the device type name from our mappings
+              deviceName = `${groupName} - ${typeName}`;
+            }
+
+            devices.push({
+              ihcId,
+              productId,
+              name: deviceName,
+              note: productNote,
+              position: productPosition,
+              group: groupName,
+              model: productIdentifier,
+              deviceClass: mapping.deviceClass,
+              dimmable: mapping.dimmable,
+              sensorType: mapping.sensorType,
+              measureType: mapping.measureType,
+            });
           }
         }
       }
-    } catch (error) {
-      console.error('Failed to parse project XML:', error);
     }
 
     return devices;
