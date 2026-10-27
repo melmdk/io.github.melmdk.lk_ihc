@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The first button press after a reconnect is no longer lost. If the controller dropped the old session just after the app reconnected, the old real-time update loop picked up the press and threw it away.
 - The app no longer starts a second, full reconnect while it is already logging in again in the background (the 30-second poll and the 5-minute connection check used to do this)
-- When the controller sends an answer the app cannot read, or real-time updates keep failing although logging in works, the app now waits 2 to 10 seconds between attempts and reconnects after 5 failures instead of logging in again and again
-- Turning a light or switch on or off, and the flow cards, now wait for every login in progress, so they no longer fail with "Not connected to IHC controller" when a reconnect overlaps a background login
+- When the controller keeps sending a real-time update answer the app cannot read (such as an error reported as success), the app now waits 2 to 10 seconds between attempts and reconnects after 5 failures instead of logging in again and again
+- Turning a light or switch on or off, dimming, and the flow cards now wait for every login in progress, so they no longer fail with "Not connected to IHC controller" when a reconnect overlaps a background login
 
 ## [0.9.4] - 2026-10-27
 
