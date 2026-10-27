@@ -75,6 +75,22 @@ test('notifications survive a silent re-authentication', async (t) => {
   });
 });
 
+test('a long-poll that keeps failing after a re-auth is an error, so the loop backs off', async () => {
+  const { fake, api } = await subscribedApi();
+  fake.failNext('waitForResourceValueChanges', 'network', 3);
+
+  assert.deepEqual(await api.waitForChanges(1), [], 'the first failure re-authenticates and the loop polls again at once');
+  assert.equal(await api.waitForChanges(1), null, 'failing again on the fresh session is an error');
+  assert.equal(await api.waitForChanges(1), null);
+  assert.equal(fake.count('authenticate'), 4, 'one re-auth per failed poll, no retried polls');
+
+  fake.setValue(BUTTON, { type: 'boolean', value: true });
+  assert.deepEqual(await api.waitForChanges(1), PRESS, 'a working poll delivers the change');
+
+  fake.failNext('waitForResourceValueChanges', 'network');
+  assert.deepEqual(await api.waitForChanges(1), [], 'after a working poll, one failure polls again at once');
+});
+
 test('concurrent requests during re-auth all wait for login and re-subscribe once', async () => {
   const { fake, api } = await subscribedApi();
   fake.expireSession();

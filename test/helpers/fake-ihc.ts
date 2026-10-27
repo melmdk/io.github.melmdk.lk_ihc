@@ -103,6 +103,7 @@ export class FakeIhc {
   private readonly values = new Map<number, IhcValue>();
   private readonly sessions = new Map<string, Session>();
   private readonly failures: Array<{ action: string; kind: FailureKind }> = [];
+  private readonly scripted: Array<{ action: string; body: string }> = [];
   private sessionCounter = 0;
   private authGate: Promise<void> | null = null;
   private unreachable = false;
@@ -147,6 +148,14 @@ export class FakeIhc {
   /** Fail the next `count` requests for `action` ('*' = any action) before they reach the controller. */
   failNext(action: string, kind: FailureKind, count = 1): void {
     for (let i = 0; i < count; i++) this.failures.push({ action, kind });
+  }
+
+  /**
+   * Answer the next `count` requests for `action` with this SOAP body and HTTP 200,
+   * whatever the session (malformed answers, SOAP faults sent with HTTP 200).
+   */
+  answerNext(action: string, body: string, count = 1): void {
+    for (let i = 0; i < count; i++) this.scripted.push({ action, body });
   }
 
   /** Every request fails with a network error until called with false. */
@@ -207,6 +216,9 @@ export class FakeIhc {
     if (failure === 'network') {
       throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:80'), { code: 'ECONNREFUSED' });
     }
+
+    const scriptedIndex = this.scripted.findIndex((answer) => answer.action === action);
+    if (scriptedIndex >= 0) return this.ok(this.scripted.splice(scriptedIndex, 1)[0].body);
 
     const doc = await parseStringPromise(request.body, {
       explicitArray: false,

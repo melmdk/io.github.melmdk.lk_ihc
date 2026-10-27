@@ -55,6 +55,8 @@ export class IhcApi {
   private notificationResources = new Set<number>();
   /** Set when re-subscribing after a login failed; waitForChanges retries it */
   private resubscribePending = false;
+  /** The last long-poll failed and re-authenticated; cleared by a long-poll that works */
+  private longPollReauthenticated = false;
 
   constructor(options: IhcApiOptions = {}) {
     this.transport = options.transport ?? httpTransport;
@@ -178,9 +180,19 @@ export class IhcApi {
 
   /**
    * Make authenticated request with auto re-authentication on session expiry,
-   * SOAP faults, timeouts and HTTP errors. Retries once after re-authenticating.
+   * SOAP faults, timeouts and HTTP errors. Retries once after re-authenticating,
+   * unless `retry` is false: then it resolves null after a successful
+   * re-authentication and the caller decides what to do next.
+   * Throws when the re-authentication fails.
    */
-  private async authenticatedRequest(endpoint: string, action: string, body: string): Promise<string> {
+  private authenticatedRequest(endpoint: string, action: string, body: string): Promise<string>;
+  private authenticatedRequest(endpoint: string, action: string, body: string, options: { retry: false }): Promise<string | null>;
+  private async authenticatedRequest(
+    endpoint: string,
+    action: string,
+    body: string,
+    options: { retry?: boolean } = {},
+  ): Promise<string | null> {
     let reason: string;
     try {
       const response = await this.request(endpoint, action, body);
@@ -197,6 +209,9 @@ export class IhcApi {
 
     if (!(await this.reauthenticate(reason))) {
       throw new Error('Re-authentication failed');
+    }
+    if (options.retry === false) {
+      return null;
     }
     return this.request(endpoint, action, body);
   }
@@ -533,8 +548,32 @@ export class IhcApi {
       <waitTimeoutInSeconds>${timeoutSeconds}</waitTimeoutInSeconds>
     </waitForResourceValueChanges1>`);
 
+    let response: string | null;
     try {
-      const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'waitForResourceValueChanges', body);
+      // No retry after a re-authentication (like ihcsdk's _notify_fn): a retried
+      // long-poll can take the new session's first changes for a loop that has
+      // been superseded by a reconnect, and a superseded loop drops them.
+      response = await this.authenticatedRequest(
+        ENDPOINTS.RESOURCE_INTERACTION, 'waitForResourceValueChanges', body, { retry: false },
+      );
+    } catch {
+      return null;
+    }
+
+    if (response === null) {
+      // Re-authenticated after a long-poll that had worked: the current loop polls
+      // again at once on the new, re-subscribed session. If the previous long-poll
+      // also ended in a re-authentication, polling fails even on a fresh session:
+      // report an error so the loop backs off instead of logging in again and again.
+      if (this.longPollReauthenticated) {
+        return null;
+      }
+      this.longPollReauthenticated = true;
+      return [];
+    }
+    this.longPollReauthenticated = false;
+
+    try {
       const parsed = await this.parseSoapResponse(response);
       const changes: ResourceChange[] = [];
 
