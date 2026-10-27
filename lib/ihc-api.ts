@@ -1,7 +1,5 @@
 'use strict';
 
-import * as http from 'http';
-import * as https from 'https';
 import { parseStringPromise } from 'xml2js';
 import {
   ENDPOINTS, NAMESPACES, DEFAULTS, RETRY_STATUS_CODES,
@@ -9,6 +7,16 @@ import {
 import type {
   IhcConfig, IhcValue, ResourceChange, SystemInfo,
 } from './ihc-types';
+import { httpTransport } from './ihc-transport';
+import type { IhcTransport } from './ihc-transport';
+
+/**
+ * Optional collaborators for IhcApi
+ */
+export interface IhcApiOptions {
+  /** HTTP transport; defaults to plain http/https. Tests inject a fake controller. */
+  transport?: IhcTransport;
+}
 
 /**
  * IHC Controller SOAP API Client
@@ -18,6 +26,11 @@ export class IhcApi {
   private cookies: string[] = [];
   private authenticated = false;
   private reauthPromise: Promise<boolean> | null = null;
+  private readonly transport: IhcTransport;
+
+  constructor(options: IhcApiOptions = {}) {
+    this.transport = options.transport ?? httpTransport;
+  }
 
   /**
    * Build SOAP envelope
@@ -59,14 +72,9 @@ export class IhcApi {
     }
 
     const url = new URL(this.config.url);
-    const isHttps = url.protocol === 'https:';
-    const client = isHttps ? https : http;
-
-    const options: http.RequestOptions = {
-      hostname: url.hostname,
-      port: url.port || (isHttps ? 443 : 80),
+    const response = await this.transport({
+      url: this.config.url,
       path: endpoint,
-      method: 'POST',
       headers: {
         Host: url.host,
         'Content-Type': 'text/xml; charset=UTF-8',
@@ -75,46 +83,26 @@ export class IhcApi {
         SOAPAction: action,
         ...(this.cookies.length > 0 && { Cookie: this.cookies.join('; ') }),
       },
-      timeout: DEFAULTS.REQUEST_TIMEOUT,
-    };
-
-    return new Promise((resolve, reject) => {
-      const req = client.request(options, (res) => {
-        // Store cookies from response
-        const setCookies = res.headers['set-cookie'];
-        if (setCookies) {
-          this.cookies = setCookies.map((c) => c.split(';')[0]);
-        }
-
-        // Check for retry-able status codes
-        if (res.statusCode && RETRY_STATUS_CODES.includes(res.statusCode) && retries > 0) {
-          setTimeout(() => {
-            this.request(endpoint, action, body, retries - 1).then(resolve).catch(reject);
-          }, DEFAULTS.RETRY_DELAY);
-          return;
-        }
-
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode}: ${res.statusMessage}`));
-          return;
-        }
-
-        let data = '';
-        res.on('data', (chunk) => {
-          data += chunk;
-        });
-        res.on('end', () => resolve(data));
-      });
-
-      req.on('error', reject);
-      req.on('timeout', () => {
-        req.destroy();
-        reject(new Error('Request timeout'));
-      });
-
-      req.write(body);
-      req.end();
+      body,
+      timeoutMs: DEFAULTS.REQUEST_TIMEOUT,
     });
+
+    // Store cookies from response
+    if (response.setCookies.length > 0) {
+      this.cookies = response.setCookies.map((c) => c.split(';')[0]);
+    }
+
+    // Check for retry-able status codes
+    if (RETRY_STATUS_CODES.includes(response.statusCode) && retries > 0) {
+      await new Promise((resolve) => setTimeout(resolve, DEFAULTS.RETRY_DELAY));
+      return this.request(endpoint, action, body, retries - 1);
+    }
+
+    if (response.statusCode !== 200) {
+      throw new Error(`HTTP ${response.statusCode}: ${response.statusMessage}`);
+    }
+
+    return response.body;
   }
 
   /**
