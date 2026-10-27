@@ -279,13 +279,14 @@ export class FakeIhc {
   private async waitForChanges(session: Session, timeoutSeconds: number): Promise<IhcTransportResponse> {
     if (session.queue.length === 0) {
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, Math.min(timeoutSeconds * 1000, this.maxWaitMs));
-        function done() {
-          clearTimeout(timer);
-          session.wake = session.wake.filter((fn) => fn !== done);
+        const pending: { timer?: NodeJS.Timeout } = {};
+        const wake = (): void => {
+          clearTimeout(pending.timer);
+          session.wake = session.wake.filter((fn) => fn !== wake);
           resolve();
-        }
-        session.wake.push(done);
+        };
+        pending.timer = setTimeout(wake, Math.min(timeoutSeconds * 1000, this.maxWaitMs));
+        session.wake.push(wake);
       });
     }
     if (session.expired) return this.fault();

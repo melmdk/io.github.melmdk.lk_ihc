@@ -51,15 +51,15 @@ test('only one notification loop runs after repeated reconnects', async () => {
   });
 
   try {
-    void loop.start();
+    loop.start();
     await until(() => state.polls >= 1, 2000, 'first poll');
 
     for (let i = 0; i < 3; i++) {
       loop.stop(); // triggerReconnect()
-      void loop.start(); // connect() succeeds
+      loop.start(); // connect() succeeds
       await delay(2);
     }
-    void loop.start(); // registerDevice() while running
+    loop.start(); // registerDevice() while running
     await delay(60);
 
     assert.equal(state.maxInFlight, 1, 'two long-polls never overlap');
@@ -86,7 +86,7 @@ test('null results back off and trigger reconnect after maxErrors', async () => 
   });
   loop = h.loop;
 
-  void loop.start();
+  loop.start();
   await until(() => !loop.isRunning(), 2000, 'loop to end');
 
   assert.equal(h.state.gaveUp, 1, 'gave up and asked for a reconnect');
@@ -104,7 +104,7 @@ test('an empty result is normal and resets the error count', async () => {
   });
   loop = h.loop;
 
-  void loop.start();
+  loop.start();
   await until(() => !loop.isRunning(), 2000, 'loop to end');
 
   assert.equal(h.state.gaveUp, 0);
@@ -130,13 +130,13 @@ test('a reconnect during backoff polls right away and the old loop stays stopped
   const { state } = h;
 
   try {
-    void loop.start();
+    loop.start();
     await until(() => wakeOldLoop.length === 1, 2000, 'first backoff');
     assert.equal(state.polls, 1);
 
     failing = false;
     loop.stop();
-    void loop.start();
+    loop.start();
     await until(() => state.polls >= 2, 2000, 'new loop to poll');
 
     wakeOldLoop[0]();
