@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.4] - 2026-10-27
+
+### Fixed
+- Automations no longer need to be pressed twice after a reconnect or restart. When the app logged in to the IHC controller again in the background, it stopped receiving state changes, so push-button presses were lost and lights and switches showed a stale state until the next 30-second poll. The app now re-subscribes to state changes after every login.
+- Only one real-time update loop runs after repeated reconnects (each reconnect used to add another one)
+- When the controller cannot be reached, the app now waits 2 to 10 seconds between attempts and reconnects after 5 failures instead of retrying in a tight loop
+- Turning a light or switch on or off, and the "pulse resource" and "set resource value" flow cards, now wait for a login in progress instead of failing with "Not connected to IHC controller"
+
+### Added
+- Log lines "Re-authenticated with IHC controller (reason: ...)" and "Re-enabled notifications for N resources" to confirm reconnects in the Homey app log
+- Automated tests against an in-memory IHC controller (`npm test`)
+
 ## [0.9.3] - 2026-02-08
 
 ### Changed
