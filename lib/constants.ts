@@ -28,6 +28,9 @@ export const DEFAULTS = {
   POLLING_INTERVAL: 30000, // 30 seconds fallback (primary detection via notifications)
   REQUEST_TIMEOUT: 30000, // 30 seconds
   NOTIFICATION_TIMEOUT: 10, // 10 seconds for long-polling (matches Python SDK)
+  NOTIFICATION_MAX_ERRORS: 5, // failed long-polls in a row before reconnecting
+  NOTIFICATION_BACKOFF_INITIAL: 2000, // 2 s after the first failed long-poll, doubling
+  NOTIFICATION_BACKOFF_MAX: 10000, // capped at 10 s
   RETRY_ATTEMPTS: 3,
   RETRY_DELAY: 200, // 200ms
   APPLICATION_NAME: 'treeview',

@@ -316,7 +316,7 @@ class IhcApp extends Homey.App {
   /**
    * Start the notification loop for real-time updates
    */
-  async startNotificationLoop(): Promise<void> {
+  startNotificationLoop(): void {
     if (this.notificationLoop.isRunning()) {
       return;
     }
@@ -325,7 +325,7 @@ class IhcApp extends Homey.App {
       return;
     }
 
-    await this.notificationLoop.start();
+    this.notificationLoop.start();
   }
 
   /**
