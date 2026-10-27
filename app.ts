@@ -3,6 +3,7 @@
 import Homey from 'homey';
 import { IhcApi } from './lib/ihc-api';
 import { NotificationLoop } from './lib/notification-loop';
+import { needsReconnect } from './lib/connection-check';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
@@ -404,8 +405,8 @@ class IhcApp extends Homey.App {
       return;
     }
 
-    // If not authenticated, try to reconnect
-    if (!this.api.isAuthenticated()) {
+    // If not authenticated after any login in progress, try to reconnect
+    if (await needsReconnect(this.api)) {
       if (this.currentConfig && !this.reconnectTimer) {
         this.log('Batch poll: not authenticated, triggering reconnection');
         this.triggerReconnect();
@@ -669,7 +670,7 @@ class IhcApp extends Homey.App {
    * Perform health check - verify session is still valid
    */
   private async doHealthCheck(): Promise<void> {
-    if (!this.api.isAuthenticated()) {
+    if (await needsReconnect(this.api)) {
       this.log('Health check: not authenticated');
       this.triggerReconnect();
       return;
