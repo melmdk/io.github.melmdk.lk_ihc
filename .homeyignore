@@ -11,6 +11,8 @@ CLAUDE.md
 # Test files
 test_button.py
 test-ihc.*
+test/
+.test-build/
 
 # Not needed at runtime
 package-lock.json
