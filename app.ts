@@ -2,6 +2,7 @@
 
 import Homey from 'homey';
 import { IhcApi } from './lib/ihc-api';
+import { NotificationLoop } from './lib/notification-loop';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
@@ -23,8 +24,7 @@ class IhcApp extends Homey.App {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private batchPollTimer: NodeJS.Timeout | null = null;
   private healthCheckTimer: NodeJS.Timeout | null = null;
-  private notificationLoopRunning = false;
-  private notificationLoopShouldStop = false;
+  private notificationLoop!: NotificationLoop;
   private notificationsEnabled = false;
   private registeredDevices = new Map<string, RegisteredDevice>();
   private registeredBatteryDevices = new Map<string, RegisteredBatteryDevice>();
@@ -40,6 +40,15 @@ class IhcApp extends Homey.App {
 
   async onInit() {
     this.api = new IhcApi({ logger: { log: this.log.bind(this), error: this.error.bind(this) } });
+    this.notificationLoop = new NotificationLoop({
+      waitForChanges: () => this.api.waitForChanges(),
+      dispatch: (changes) => this.dispatchChangesToDevices(changes),
+      prepare: () => this.enableNotificationsForAllDevices(),
+      shouldRun: () => this.registeredDevices.size > 0,
+      onGiveUp: () => this.onNotificationLoopGaveUp(),
+      log: this.log.bind(this),
+      error: this.error.bind(this),
+    });
     this.log('LK IHC Control app initialized');
 
     // Register flow cards
@@ -88,7 +97,7 @@ class IhcApp extends Homey.App {
     }
 
     // Start notification loop if authenticated and not running
-    if (this.api.isAuthenticated() && !this.notificationLoopRunning) {
+    if (this.api.isAuthenticated() && !this.notificationLoop.isRunning()) {
       this.startNotificationLoop();
     } else if (isNewResource && this.notificationsEnabled) {
       // Re-enable notifications with new resource
@@ -308,7 +317,7 @@ class IhcApp extends Homey.App {
    * Start the notification loop for real-time updates
    */
   async startNotificationLoop(): Promise<void> {
-    if (this.notificationLoopRunning) {
+    if (this.notificationLoop.isRunning()) {
       return;
     }
 
@@ -316,71 +325,15 @@ class IhcApp extends Homey.App {
       return;
     }
 
-    this.notificationLoopRunning = true;
-    this.notificationLoopShouldStop = false;
-    this.log('Starting notification loop for real-time updates');
-
-    // Enable notifications for all registered resources
-    const enabled = await this.enableNotificationsForAllDevices();
-    if (!enabled) {
-      this.log('Notifications not available, relying on batch polling');
-      this.notificationLoopRunning = false;
-      return;
-    }
-
-    // Run notification loop
-    this.runNotificationLoop();
+    await this.notificationLoop.start();
   }
 
   /**
-   * Run the notification loop (long-polling)
+   * The notification loop gave up after repeated errors: reconnect
    */
-  private async runNotificationLoop(): Promise<void> {
-    let consecutiveErrors = 0;
-    const maxErrors = 5;
-
-    while (!this.notificationLoopShouldStop && this.registeredDevices.size > 0) {
-      try {
-        // Wait for changes (this blocks until changes occur or timeout)
-        const changes = await this.api.waitForChanges();
-
-        if (this.notificationLoopShouldStop) break;
-
-        if (changes && changes.length > 0) {
-          consecutiveErrors = 0;
-          this.dispatchChangesToDevices(changes);
-        } else if (changes === null) {
-          // null indicates an error occurred
-          consecutiveErrors++;
-        } else {
-          // Empty array is normal (timeout with no changes)
-          consecutiveErrors = 0;
-        }
-      } catch (error) {
-        consecutiveErrors++;
-        this.error(`Notification loop error (${consecutiveErrors}/${maxErrors}):`, error);
-
-        if (consecutiveErrors >= maxErrors) {
-          this.log('Too many notification errors, triggering reconnection');
-          break;
-        }
-
-        // Wait before retrying
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-
-        // Try to re-enable notifications
-        if (!this.notificationLoopShouldStop) {
-          await this.enableNotificationsForAllDevices();
-        }
-      }
-    }
-
-    this.notificationLoopRunning = false;
+  private onNotificationLoopGaveUp(): void {
     this.notificationsEnabled = false;
-    this.log('Notification loop stopped');
-
-    // Trigger reconnection if we stopped due to errors (not manual stop)
-    if (!this.notificationLoopShouldStop && this.currentConfig && this.registeredDevices.size > 0) {
+    if (this.currentConfig && this.registeredDevices.size > 0) {
       this.log('Notification loop failed, starting reconnection...');
       this.triggerReconnect();
     }
@@ -407,12 +360,8 @@ class IhcApp extends Homey.App {
    * Stop the notification loop
    */
   stopNotificationLoop(): void {
-    if (this.notificationLoopRunning) {
-      this.log('Stopping notification loop');
-      this.notificationLoopShouldStop = true;
-      // Reset running flag immediately so connect() can start a new loop
-      // The old loop will exit on its next iteration when it checks notificationLoopShouldStop
-      this.notificationLoopRunning = false;
+    if (this.notificationLoop.isRunning()) {
+      this.notificationLoop.stop();
       this.notificationsEnabled = false;
     }
   }
@@ -621,7 +570,7 @@ class IhcApp extends Homey.App {
         this.startHealthCheck();
 
         // Start notification loop if we have registered devices
-        if (this.registeredDevices.size > 0 && !this.notificationLoopRunning) {
+        if (this.registeredDevices.size > 0 && !this.notificationLoop.isRunning()) {
           this.startNotificationLoop();
         }
 
@@ -633,7 +582,7 @@ class IhcApp extends Homey.App {
         // Re-enable notifications after all devices have finished registering
         // Device onInit() calls happen concurrently, so wait for them to settle
         this.homey.setTimeout(async () => {
-          if (this.notificationLoopRunning && this.registeredDevices.size > 0) {
+          if (this.notificationLoop.isRunning() && this.registeredDevices.size > 0) {
             this.log('Re-enabling notifications for all registered devices...');
             await this.enableNotificationsForAllDevices();
           }
