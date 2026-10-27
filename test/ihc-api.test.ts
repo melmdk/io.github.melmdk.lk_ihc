@@ -54,3 +54,31 @@ test('subscribed changes are delivered by waitForChanges', async () => {
   fake.setValue(BUTTON, { type: 'boolean', value: true });
   assert.deepEqual(await api.waitForChanges(1), [{ resourceId: BUTTON, value: { type: 'boolean', value: true } }]);
 });
+
+const NS1 = 'xmlns:ns1="utcs"';
+
+test('a long-poll answer without waitForResourceValueChanges2 is an error', async () => {
+  const { fake, api } = await connectedApi();
+  assert.equal(await api.enableNotifications([BUTTON]), true);
+
+  fake.answerNext('waitForResourceValueChanges', '');
+  assert.equal(await api.waitForChanges(1), null, 'empty SOAP body');
+
+  fake.answerNext('waitForResourceValueChanges', `<ns1:getRuntimeValue2 ${NS1}/>`);
+  assert.equal(await api.waitForChanges(1), null, 'another element');
+
+  assert.equal(fake.count('authenticate'), 1, 'not a session loss: no re-auth');
+});
+
+test('a genuine empty long-poll answer is no changes', async () => {
+  const { fake, api } = await connectedApi();
+  assert.equal(await api.enableNotifications([BUTTON]), true);
+
+  assert.deepEqual(await api.waitForChanges(1), [], 'whitespace-only arrayItem');
+
+  fake.answerNext('waitForResourceValueChanges', `<ns1:waitForResourceValueChanges2 ${NS1}/>`);
+  assert.deepEqual(await api.waitForChanges(1), [], 'self-closing element');
+
+  fake.answerNext('waitForResourceValueChanges', `<ns1:waitForResourceValueChanges2 ${NS1}></ns1:waitForResourceValueChanges2>`);
+  assert.deepEqual(await api.waitForChanges(1), [], 'empty element');
+});

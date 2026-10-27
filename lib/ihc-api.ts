@@ -532,7 +532,8 @@ export class IhcApi {
 
   /**
    * Wait for resource value changes (long-polling).
-   * Returns null on error, an empty array when nothing changed.
+   * Returns null on error (including an answer that is not a long-poll answer),
+   * an empty array when nothing changed or the session was just re-authenticated.
    */
   async waitForChanges(timeoutSeconds: number = DEFAULTS.NOTIFICATION_TIMEOUT): Promise<ResourceChange[] | null> {
     // A re-subscribe after login failed: polling now would silently return nothing
@@ -571,13 +572,18 @@ export class IhcApi {
       this.longPollReauthenticated = true;
       return [];
     }
-    this.longPollReauthenticated = false;
 
     try {
       const parsed = await this.parseSoapResponse(response);
-      const changes: ResourceChange[] = [];
+      const result = parsed?.waitForResourceValueChanges2;
+      if (result === undefined) {
+        // Not a long-poll answer (e.g. an empty body): an error, so the loop backs off
+        return null;
+      }
+      this.longPollReauthenticated = false;
 
-      const items = parsed?.waitForResourceValueChanges2?.arrayItem;
+      const changes: ResourceChange[] = [];
+      const items = result?.arrayItem;
 
       if (Array.isArray(items)) {
         for (const item of items) {
@@ -599,7 +605,7 @@ export class IhcApi {
           changes.push({ resourceId, value });
         }
       }
-      // Note: items can be "\n" for timeout/empty response - this is handled by returning empty array
+      // Note: items can be "\n", or the element empty, for timeout/empty response - this is handled by returning empty array
 
       return changes;
     } catch {
