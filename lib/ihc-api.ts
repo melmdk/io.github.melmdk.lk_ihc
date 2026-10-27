@@ -11,15 +11,36 @@ import { httpTransport } from './ihc-transport';
 import type { IhcTransport } from './ihc-transport';
 
 /**
+ * Where IhcApi reports re-authentication (the app passes this.log/this.error)
+ */
+export interface IhcLogger {
+  log: (...args: unknown[]) => void;
+  error: (...args: unknown[]) => void;
+}
+
+/**
  * Optional collaborators for IhcApi
  */
 export interface IhcApiOptions {
   /** HTTP transport; defaults to plain http/https. Tests inject a fake controller. */
   transport?: IhcTransport;
+  /** Logger for re-authentication events; silent by default. */
+  logger?: IhcLogger;
+}
+
+const SILENT_LOGGER: IhcLogger = { log: () => undefined, error: () => undefined };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
  * IHC Controller SOAP API Client
+ *
+ * Runtime-value notification subscriptions are bound to the controller
+ * session. Every login opens a new session, so IhcApi remembers the
+ * subscribed resources and re-enables them after every (re)authentication,
+ * like ihcsdk's IHCController.authenticate().
  */
 export class IhcApi {
   private config: IhcConfig | null = null;
@@ -27,9 +48,15 @@ export class IhcApi {
   private authenticated = false;
   private reauthPromise: Promise<boolean> | null = null;
   private readonly transport: IhcTransport;
+  private readonly logger: IhcLogger;
+  /** Resources to keep subscribed across sessions */
+  private notificationResources = new Set<number>();
+  /** Set when re-subscribing after a login failed; waitForChanges retries it */
+  private resubscribePending = false;
 
   constructor(options: IhcApiOptions = {}) {
     this.transport = options.transport ?? httpTransport;
+    this.logger = options.logger ?? SILENT_LOGGER;
   }
 
   /**
@@ -133,48 +160,43 @@ export class IhcApi {
   }
 
   /**
-   * Re-authenticate, coalescing concurrent attempts into a single request
+   * Re-authenticate, coalescing concurrent attempts into a single login.
+   * The shared promise covers the login AND re-enabling notifications, so
+   * every waiting caller retries on a session that is subscribed again.
    */
-  private async reauthenticate(): Promise<boolean> {
-    if (this.reauthPromise) {
-      return this.reauthPromise;
+  private reauthenticate(reason: string): Promise<boolean> {
+    if (!this.reauthPromise) {
+      this.authenticated = false;
+      this.reauthPromise = this.loginAndResubscribe(reason).finally(() => {
+        this.reauthPromise = null;
+      });
     }
-
-    this.reauthPromise = this.authenticate().finally(() => {
-      this.reauthPromise = null;
-    });
-
     return this.reauthPromise;
   }
 
   /**
-   * Make authenticated request with auto re-authentication on session expiry
+   * Make authenticated request with auto re-authentication on session expiry,
+   * SOAP faults, timeouts and HTTP errors. Retries once after re-authenticating.
    */
   private async authenticatedRequest(endpoint: string, action: string, body: string): Promise<string> {
+    let reason: string;
     try {
       const response = await this.request(endpoint, action, body);
-
-      if (this.isSessionExpired(response)) {
-        this.authenticated = false;
-        const reauthed = await this.reauthenticate();
-        if (reauthed) {
-          return this.request(endpoint, action, body);
-        }
-        throw new Error('Re-authentication failed');
+      if (!this.isSessionExpired(response)) {
+        return response;
       }
-
-      return response;
+      reason = `${action}: SOAP fault`;
     } catch (error) {
-      this.authenticated = false;
-
-      if (this.config) {
-        const reauthed = await this.reauthenticate();
-        if (reauthed) {
-          return this.request(endpoint, action, body);
-        }
+      if (!this.config) {
+        throw error;
       }
-      throw error;
+      reason = `${action}: ${errorMessage(error)}`;
     }
+
+    if (!(await this.reauthenticate(reason))) {
+      throw new Error('Re-authentication failed');
+    }
+    return this.request(endpoint, action, body);
   }
 
   /**
@@ -194,9 +216,78 @@ export class IhcApi {
   }
 
   /**
-   * Authenticate with IHC controller
+   * Authenticate with IHC controller.
+   * A login opens a new session, so the resources registered through
+   * enableNotifications() are re-enabled on it.
    */
   async authenticate(): Promise<boolean> {
+    return this.loginAndResubscribe();
+  }
+
+  /**
+   * Log in and re-enable notifications on the new session.
+   * `reason` is set for silent re-authentication and is logged.
+   */
+  private async loginAndResubscribe(reason?: string): Promise<boolean> {
+    let loggedIn: boolean;
+    try {
+      loggedIn = await this.login();
+    } catch (error) {
+      if (reason) {
+        this.logger.error(`Re-authentication with IHC controller failed (reason: ${reason}): ${errorMessage(error)}`);
+      }
+      throw error;
+    }
+
+    if (!loggedIn) {
+      if (reason) {
+        this.logger.error(`Re-authentication with IHC controller failed (reason: ${reason}): login rejected`);
+      }
+      return false;
+    }
+
+    if (reason) {
+      this.logger.log(`Re-authenticated with IHC controller (reason: ${reason})`);
+    }
+    await this.resubscribe();
+    return true;
+  }
+
+  /**
+   * Re-enable notifications for the remembered resources on the current session.
+   * Uses the raw request: it runs inside a re-authentication and must not start another.
+   * On failure the next waitForChanges() retries it.
+   */
+  private async resubscribe(): Promise<void> {
+    const resourceIds = [...this.notificationResources];
+    if (resourceIds.length === 0) {
+      return;
+    }
+
+    try {
+      const response = await this.request(
+        ENDPOINTS.RESOURCE_INTERACTION,
+        'enableRuntimeValueNotifications',
+        this.buildEnableNotificationsBody(resourceIds),
+      );
+      const parsed = await this.parseSoapResponse(response);
+      if (parsed?.enableRuntimeValueNotifications2 === undefined) {
+        throw new Error('controller did not confirm the subscription');
+      }
+      this.resubscribePending = false;
+      this.logger.log(`Re-enabled notifications for ${resourceIds.length} resources`);
+    } catch (error) {
+      this.resubscribePending = true;
+      this.logger.error(
+        `Failed to re-enable notifications for ${resourceIds.length} resources, will retry before the next poll: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Send the login request and store the session cookie
+   */
+  private async login(): Promise<boolean> {
     if (!this.config) {
       throw new Error('IHC API not configured');
     }
@@ -356,24 +447,44 @@ export class IhcApi {
   }
 
   /**
-   * Enable runtime value notifications for resources
+   * Replace the set of resources re-enabled after every (re)authentication
+   */
+  setNotificationResources(resourceIds: number[]): void {
+    this.notificationResources = new Set(resourceIds);
+  }
+
+  /**
+   * Build the enableRuntimeValueNotifications request
    * XML format based on Python IHC SDK (ihcsdk/ihcclient.py)
    */
-  async enableNotifications(resourceIds: number[]): Promise<boolean> {
+  private buildEnableNotificationsBody(resourceIds: number[]): string {
     // Python SDK uses <a:arrayItem> elements directly inside the request (no wrapper)
     const resourceIdXml = resourceIds.map((id) => `<a:arrayItem>${id}</a:arrayItem>`).join('');
-    const body = this.buildSoapEnvelope(`
+    return this.buildSoapEnvelope(`
     <enableRuntimeValueNotifications1 xmlns="${NAMESPACES.UTCS}"
         xmlns:a="http://www.w3.org/2001/XMLSchema"
         xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
       ${resourceIdXml}
     </enableRuntimeValueNotifications1>`);
+  }
+
+  /**
+   * Enable runtime value notifications for resources.
+   * `resourceIds` is the complete set to keep subscribed: it is remembered
+   * and re-enabled after every (re)authentication.
+   */
+  async enableNotifications(resourceIds: number[]): Promise<boolean> {
+    this.setNotificationResources(resourceIds);
+    const body = this.buildEnableNotificationsBody(resourceIds);
 
     try {
       const response = await this.authenticatedRequest(ENDPOINTS.RESOURCE_INTERACTION, 'enableRuntimeValueNotifications', body);
       const parsed = await this.parseSoapResponse(response);
       // Success if we have enableRuntimeValueNotifications2 element (presence indicates success)
       const hasResult = parsed?.enableRuntimeValueNotifications2 !== undefined;
+      if (hasResult) {
+        this.resubscribePending = false;
+      }
       return hasResult;
     } catch {
       return false;
@@ -381,9 +492,18 @@ export class IhcApi {
   }
 
   /**
-   * Wait for resource value changes (long-polling)
+   * Wait for resource value changes (long-polling).
+   * Returns null on error, an empty array when nothing changed.
    */
   async waitForChanges(timeoutSeconds: number = DEFAULTS.NOTIFICATION_TIMEOUT): Promise<ResourceChange[] | null> {
+    // A re-subscribe after login failed: polling now would silently return nothing
+    if (this.resubscribePending && this.notificationResources.size > 0) {
+      const restored = await this.enableNotifications([...this.notificationResources]);
+      if (!restored) {
+        return null;
+      }
+    }
+
     const body = this.buildSoapEnvelope(`
     <waitForResourceValueChanges1 xmlns="${NAMESPACES.UTCS}">
       <waitTimeoutInSeconds>${timeoutSeconds}</waitTimeoutInSeconds>

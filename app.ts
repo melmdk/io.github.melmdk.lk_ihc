@@ -39,7 +39,7 @@ class IhcApp extends Homey.App {
   private batchRequestScheduled = false;
 
   async onInit() {
-    this.api = new IhcApi();
+    this.api = new IhcApi({ logger: { log: this.log.bind(this), error: this.error.bind(this) } });
     this.log('LK IHC Control app initialized');
 
     // Register flow cards
