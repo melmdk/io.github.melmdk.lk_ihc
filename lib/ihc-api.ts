@@ -167,8 +167,13 @@ export class IhcApi {
    * Re-authenticate, coalescing concurrent attempts into a single login.
    * The shared promise covers the login AND re-enabling notifications, so
    * every waiting caller retries on a session that is subscribed again.
+   * A login already in progress (authenticate(), from connect()) is joined
+   * instead of starting a second one in parallel.
    */
   private reauthenticate(reason: string): Promise<boolean> {
+    if (!this.reauthPromise && this.loginPromise) {
+      return this.loginPromise;
+    }
     if (!this.reauthPromise) {
       this.authenticated = false;
       this.reauthPromise = this.loginAndResubscribe(reason).finally(() => {
@@ -233,15 +238,18 @@ export class IhcApi {
   }
 
   /**
-   * Wait for a login in progress (a silent re-authentication or authenticate())
-   * and resolve true if authenticated afterwards. Command paths use this instead
-   * of isAuthenticated(), so a command arriving during a re-auth waits for it
-   * instead of failing.
+   * Wait for every login in progress (silent re-authentications and
+   * authenticate()) and resolve true if authenticated afterwards. Command
+   * paths use this instead of isAuthenticated(), so a command arriving during
+   * a re-auth waits for it instead of failing.
    */
   async ready(): Promise<boolean> {
-    const pending = this.reauthPromise ?? this.loginPromise;
-    if (pending) {
+    let pending = this.reauthPromise ?? this.loginPromise;
+    while (pending) {
       await pending.catch(() => false);
+      const next = this.reauthPromise ?? this.loginPromise;
+      // A login that started while we waited (e.g. connect() overlapping a re-auth)
+      pending = next === pending ? null : next;
     }
     return this.authenticated;
   }
