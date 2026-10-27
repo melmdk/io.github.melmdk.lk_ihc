@@ -527,7 +527,8 @@ class IhcApp extends Homey.App {
       const resourceId = args.resourceId;
       const duration = args.duration;
 
-      if (!this.api.isAuthenticated()) {
+      // Waits for an in-flight re-authentication instead of failing fast
+      if (!(await this.api.ready())) {
         throw new Error('Not connected to IHC controller');
       }
 
@@ -540,7 +541,8 @@ class IhcApp extends Homey.App {
       const resourceId = args.resourceId;
       const value = args.value;
 
-      if (!this.api.isAuthenticated()) {
+      // Waits for an in-flight re-authentication instead of failing fast
+      if (!(await this.api.ready())) {
         throw new Error('Not connected to IHC controller');
       }
 

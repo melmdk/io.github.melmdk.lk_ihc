@@ -47,6 +47,8 @@ export class IhcApi {
   private cookies: string[] = [];
   private authenticated = false;
   private reauthPromise: Promise<boolean> | null = null;
+  /** authenticate() call in progress (connect), so ready() can wait for it */
+  private loginPromise: Promise<boolean> | null = null;
   private readonly transport: IhcTransport;
   private readonly logger: IhcLogger;
   /** Resources to keep subscribed across sessions */
@@ -216,12 +218,34 @@ export class IhcApi {
   }
 
   /**
+   * Wait for a login in progress (a silent re-authentication or authenticate())
+   * and resolve true if authenticated afterwards. Command paths use this instead
+   * of isAuthenticated(), so a command arriving during a re-auth waits for it
+   * instead of failing.
+   */
+  async ready(): Promise<boolean> {
+    const pending = this.reauthPromise ?? this.loginPromise;
+    if (pending) {
+      await pending.catch(() => false);
+    }
+    return this.authenticated;
+  }
+
+  /**
    * Authenticate with IHC controller.
    * A login opens a new session, so the resources registered through
    * enableNotifications() are re-enabled on it.
    */
   async authenticate(): Promise<boolean> {
-    return this.loginAndResubscribe();
+    const attempt = this.loginAndResubscribe();
+    this.loginPromise = attempt;
+    try {
+      return await attempt;
+    } finally {
+      if (this.loginPromise === attempt) {
+        this.loginPromise = null;
+      }
+    }
   }
 
   /**

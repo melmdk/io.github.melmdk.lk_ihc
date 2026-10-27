@@ -55,7 +55,8 @@ class SwitchDevice extends Homey.Device {
   private async onCapabilityOnOff(value: boolean): Promise<void> {
     const app = this.homey.app as any;
 
-    if (!app.api?.isAuthenticated()) {
+    // Waits for an in-flight re-authentication instead of failing fast
+    if (!(await app.api?.ready())) {
       throw new Error('Not connected to IHC controller');
     }
 
