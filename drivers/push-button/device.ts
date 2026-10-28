@@ -72,8 +72,9 @@ class PushButtonDevice extends Homey.Device {
     const ihcName = store.ihcName || this.getName();
     app.registerBatteryDevice(data.id, ihcName, this.onBatteryUpdate.bind(this));
 
-    // Initial sync (batched with other concurrent device inits via DataLoader)
-    await this.syncState();
+    // Initial sync (batched with other concurrent device inits via DataLoader). Not awaited:
+    // it waits for any login in progress, and a hanging controller must not hold device init.
+    this.syncState().catch((error) => this.error('Failed to sync state:', error));
 
     this.log(`Push button initialized: ${this.getName()} (${this.buttonCount} buttons)`);
   }

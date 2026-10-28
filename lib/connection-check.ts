@@ -29,3 +29,29 @@ export async function ensureConnected(api: Pick<IhcApi, 'ready'>, reconnect: () 
   }
   return true;
 }
+
+/** Timer functions for readyWithin(); drivers pass this.homey. */
+export interface Timers {
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(timer: unknown): void;
+}
+
+/**
+ * Like api.ready(), but resolves false when the answer takes longer than
+ * `timeoutMs`: a hanging controller can hold a login for 30 to 60 s. For
+ * checks a caller may skip, such as validating a resource ID when device
+ * settings are saved (skipped as when not connected).
+ */
+export function readyWithin(api: Pick<IhcApi, 'ready'> | undefined, timeoutMs: number, timers: Timers): Promise<boolean> {
+  if (!api) {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const timer = timers.setTimeout(() => resolve(false), timeoutMs);
+    const settle = (ready: boolean): void => {
+      timers.clearTimeout(timer);
+      resolve(ready);
+    };
+    api.ready().then(settle, () => settle(false));
+  });
+}

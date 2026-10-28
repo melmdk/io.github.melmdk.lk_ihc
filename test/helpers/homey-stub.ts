@@ -46,7 +46,7 @@ export class HomeyEnv {
   readonly capabilityValues = new Map<string, unknown>();
   /** Update callbacks the device registered with the app, by device ID. */
   readonly callbacks = new Map<string, UpdateCallback>();
-  private readonly timers = new Map<number, TimerCallback>();
+  private readonly timers = new Map<number, { callback: TimerCallback; ms: number }>();
   private nextTimer = 1;
   /** While set, requestResourceValue() reads wait for it (see holdReads()). */
   private readGate: Promise<void> | null = null;
@@ -83,9 +83,9 @@ export class HomeyEnv {
         },
       }),
     },
-    setTimeout: (callback: TimerCallback): number => {
+    setTimeout: (callback: TimerCallback, ms: number): number => {
       const id = this.nextTimer++;
-      this.timers.set(id, callback);
+      this.timers.set(id, { callback, ms });
       return id;
     },
     clearTimeout: (id: number): void => {
@@ -109,12 +109,17 @@ export class HomeyEnv {
   elapse(): void {
     const pending = [...this.timers.values()];
     this.timers.clear();
-    pending.forEach((callback) => callback());
+    pending.forEach(({ callback }) => callback());
   }
 
   /** Number of this.homey.setTimeout timers still pending. */
   get pendingTimers(): number {
     return this.timers.size;
+  }
+
+  /** Delays (ms) of the pending this.homey.setTimeout timers. */
+  get pendingTimerDelays(): number[] {
+    return [...this.timers.values()].map(({ ms }) => ms);
   }
 
   /** Replace the app's api (keeps this.homey.app pointing at the new one). */

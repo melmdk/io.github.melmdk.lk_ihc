@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { IhcValue } from '../lib/ihc-types';
+import { DEFAULTS } from '../lib/constants';
 import { HomeyEnv, createDevice } from './helpers/homey-stub';
 import type { StubApi } from './helpers/homey-stub';
-import { delay } from './helpers/wait';
+import { delay, until } from './helpers/wait';
 
 const RESOURCE = 1001;
 const UNKNOWN_RESOURCE = 9999;
@@ -69,6 +70,23 @@ function loginInProgress(validateResourceId: (resourceId: number) => Promise<boo
   };
 }
 
+/** An api whose login never finishes (the controller hangs). */
+function hangingLogin(validateResourceId: (resourceId: number) => Promise<boolean> = async () => true): StubApi {
+  return {
+    ready: () => new Promise<boolean>(() => undefined),
+    isAuthenticated: () => false,
+    validateResourceId,
+  };
+}
+
+/** Whether `promise` settles within `ms`. */
+async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  return Promise.race([promise.then(() => true, () => true), delay(ms).then(() => false)]);
+}
+
+/** Wait until the device's initial sync has decided on its availability. */
+const synced = (env: HomeyEnv): Promise<void> => until(() => env.availability.length > 0, 2000, 'the initial sync');
+
 function envFor({ setup, value }: DriverCase): HomeyEnv {
   const env = new HomeyEnv();
   setup(env);
@@ -91,6 +109,7 @@ for (const driverCase of DRIVERS) {
 
     login.finish(true);
     await init;
+    await synced(env);
     assert.deepEqual(env.availability, ['available']);
   });
 
@@ -103,7 +122,18 @@ for (const driverCase of DRIVERS) {
     const init = device.onInit();
     login.finish(false);
     await init;
+    await synced(env);
     assert.deepEqual(env.availability, [NOT_CONNECTED]);
+  });
+
+  test(`${driver}: device init does not wait for a hanging controller`, async () => {
+    const env = envFor(driverCase);
+    env.useApi(hangingLogin());
+    const device = createDevice(driver, env);
+
+    assert.equal(await settlesWithin(device.onInit(), 200), true, 'onInit() returned');
+    assert.ok(env.callbacks.size > 0, 'the device registered for updates');
+    assert.deepEqual(env.availability, [], 'nothing decided while the login hangs');
   });
 
   if (driverCase.resourceSetting) {
@@ -111,6 +141,7 @@ for (const driverCase of DRIVERS) {
       const env = envFor(driverCase);
       const device = createDevice(driver, env);
       await device.onInit();
+      await synced(env);
 
       const login = loginInProgress(async (resourceId) => resourceId !== UNKNOWN_RESOURCE);
       env.useApi(login.api);
@@ -122,6 +153,30 @@ for (const driverCase of DRIVERS) {
       await delay(20);
       login.finish(true);
       await assert.rejects(saving, new RegExp(`Resource ID ${UNKNOWN_RESOURCE} not found on controller`));
+    });
+
+    test(`${driver}: saving a new resource ID waits at most 10 s for a hanging controller, then skips the check`, async () => {
+      const env = envFor(driverCase);
+      const device = createDevice(driver, env);
+      await device.onInit();
+      await synced(env);
+
+      let checks = 0;
+      env.useApi(hangingLogin(async () => {
+        checks += 1;
+        return false;
+      }));
+      const saving = device.onSettings({
+        oldSettings: { resourceId: RESOURCE },
+        newSettings: { resourceId: UNKNOWN_RESOURCE },
+        changedKeys: ['resourceId'],
+      });
+      await until(() => env.pendingTimerDelays.includes(DEFAULTS.SETTINGS_READY_TIMEOUT), 2000, 'the 10 s limit');
+      env.elapse(); // 10 s pass
+
+      assert.equal(await settlesWithin(saving, 200), true, 'the save finished');
+      await saving;
+      assert.equal(checks, 0, 'the resource ID check was skipped, as when not connected');
     });
   }
 }

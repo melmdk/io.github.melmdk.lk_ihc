@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IhcApi } from '../lib/ihc-api';
-import { ensureConnected } from '../lib/connection-check';
+import { ensureConnected, readyWithin } from '../lib/connection-check';
 import { ReconnectScheduler } from '../lib/reconnect-scheduler';
 import {
   BUTTON, CREDENTIALS, connectedApi, fakeController, heldLogins,
@@ -128,4 +128,32 @@ test('the batch poll and the health check do not reconnect when connected', asyn
   await delay(20);
   assert.equal(reconnect.attempts(), 0);
   assert.equal(fake.count('authenticate'), 1);
+});
+
+type TimerCallback = () => void;
+
+test('readyWithin() answers like ready() when it is quick, and false once the limit passes', async () => {
+  const pending = new Map<number, TimerCallback>();
+  let nextTimer = 1;
+  const timers = {
+    setTimeout: (callback: TimerCallback): number => {
+      const id = nextTimer++;
+      pending.set(id, callback);
+      return id;
+    },
+    clearTimeout: (id: unknown): void => {
+      pending.delete(id as number);
+    },
+  };
+
+  const { api } = await connectedApi();
+  assert.equal(await readyWithin(api, 10000, timers), true);
+  assert.equal(pending.size, 0, 'the timer is cleared when ready() answers');
+
+  const hanging = readyWithin({ ready: () => new Promise<boolean>(() => undefined) }, 10000, timers);
+  assert.equal(pending.size, 1);
+  [...pending.values()][0](); // 10 s pass
+  assert.equal(await hanging, false);
+
+  assert.equal(await readyWithin(undefined, 10000, timers), false, 'no api: not ready');
 });

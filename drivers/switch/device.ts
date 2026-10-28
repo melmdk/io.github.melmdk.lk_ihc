@@ -1,6 +1,8 @@
 'use strict';
 
 import Homey from 'homey';
+import { readyWithin } from '../../lib/connection-check';
+import { DEFAULTS } from '../../lib/constants';
 import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
 class SwitchDevice extends Homey.Device {
@@ -24,8 +26,9 @@ class SwitchDevice extends Homey.Device {
     const app = this.homey.app as any;
     app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
 
-    // Initial sync (batched with other concurrent device inits via DataLoader)
-    await this.syncState();
+    // Initial sync (batched with other concurrent device inits via DataLoader). Not awaited:
+    // it waits for any login in progress, and a hanging controller must not hold device init.
+    this.syncState().catch((error) => this.error('Failed to sync state:', error));
 
     this.log(`Switch device initialized: ${this.getName()} (resource: ${this.resourceId})`);
   }
@@ -117,8 +120,9 @@ class SwitchDevice extends Homey.Device {
       const app = this.homey.app as any;
       const newResourceId = newSettings.resourceId as number;
 
-      // Validate resource ID exists on controller (after any login in progress)
-      if (await app.api?.ready()) {
+      // Validate resource ID exists on controller, after any login in progress but waiting
+      // at most 10 s: when the controller hangs, the check is skipped as when not connected
+      if (await readyWithin(app.api, DEFAULTS.SETTINGS_READY_TIMEOUT, this.homey)) {
         const isValid = await app.api.validateResourceId(newResourceId);
         if (!isValid) {
           throw new Error(`Resource ID ${newResourceId} not found on controller`);
@@ -129,7 +133,8 @@ class SwitchDevice extends Homey.Device {
       app.unregisterDevice(this.getData().id);
       this.resourceId = newResourceId;
       app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
-      await this.syncState();
+      // Not awaited: a hanging controller must not hold the save
+      this.syncState().catch((error) => this.error('Failed to sync state:', error));
     }
 
     if (changedKeys.includes('usePulse')) {

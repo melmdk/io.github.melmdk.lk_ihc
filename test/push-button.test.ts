@@ -23,10 +23,14 @@ function buttonDevice() {
   return { env, device, storedState };
 }
 
-/** The remote after onInit(), with button 1's update callback. */
+/** onInit() starts the initial sync without waiting for it; it ends by marking the device available. */
+const synced = (env: HomeyEnv): Promise<void> => until(() => env.availability.includes('available'), 2000, 'the initial sync');
+
+/** The remote after onInit() and its initial sync, with button 1's update callback. */
 async function initButton() {
   const { env, device, storedState } = buttonDevice();
   await device.onInit();
+  await synced(env);
   const button1 = env.callbacks.get('remote-btn1');
   assert.ok(button1, 'button 1 registered with the app');
   return { env, button1, storedState };
@@ -89,6 +93,7 @@ test('a press that arrives while the device reads its initial state is kept', as
   await button1(ON);
   releaseReads();
   await init;
+  await synced(env);
 
   assert.equal(storedState(), true, 'the older initial read did not overwrite the press');
   assert.equal(env.capabilityValues.get('button_btn1'), true);

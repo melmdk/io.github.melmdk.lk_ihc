@@ -33,6 +33,7 @@ export const DEFAULTS = {
   NOTIFICATION_BACKOFF_MAX: 10000, // capped at 10 s
   RETRY_ATTEMPTS: 3,
   RETRY_DELAY: 200, // 200ms
+  SETTINGS_READY_TIMEOUT: 10000, // longest a settings save waits for a login before skipping the resource ID check
   APPLICATION_NAME: 'treeview',
 } as const;
 
