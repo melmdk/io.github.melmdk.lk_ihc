@@ -4,6 +4,7 @@ import Homey from 'homey';
 import { IhcApi } from './lib/ihc-api';
 import { NotificationLoop } from './lib/notification-loop';
 import { needsReconnect } from './lib/connection-check';
+import { ReconnectScheduler } from './lib/reconnect-scheduler';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
@@ -22,7 +23,7 @@ interface RegisteredBatteryDevice {
 
 class IhcApp extends Homey.App {
   public api!: IhcApi;
-  private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnect!: ReconnectScheduler;
   private batchPollTimer: NodeJS.Timeout | null = null;
   private healthCheckTimer: NodeJS.Timeout | null = null;
   private notificationLoop!: NotificationLoop;
@@ -47,6 +48,13 @@ class IhcApp extends Homey.App {
       prepare: () => this.enableNotificationsForAllDevices(),
       shouldRun: () => this.registeredDevices.size > 0,
       onGiveUp: () => this.onNotificationLoopGaveUp(),
+      log: this.log.bind(this),
+      error: this.error.bind(this),
+    });
+    this.reconnect = new ReconnectScheduler({
+      connect: () => (this.currentConfig ? this.connect(this.currentConfig) : Promise.resolve(false)),
+      setInterval: (callback, ms) => this.homey.setInterval(callback, ms),
+      clearInterval: (handle) => this.homey.clearInterval(handle as NodeJS.Timeout),
       log: this.log.bind(this),
       error: this.error.bind(this),
     });
@@ -407,7 +415,7 @@ class IhcApp extends Homey.App {
 
     // If not authenticated after any login in progress, try to reconnect
     if (await needsReconnect(this.api)) {
-      if (this.currentConfig && !this.reconnectTimer) {
+      if (this.currentConfig && !this.reconnect.isActive()) {
         this.log('Batch poll: not authenticated, triggering reconnection');
         this.triggerReconnect();
       }
@@ -600,47 +608,23 @@ class IhcApp extends Homey.App {
   }
 
   /**
-   * Trigger reconnection (used internally when connection is lost)
+   * Trigger reconnection (used internally when connection is lost).
+   * At most one reconnect runs: a trigger while one is running does nothing.
    */
   private triggerReconnect(): void {
-    if (this.currentConfig && !this.reconnectTimer) {
+    if (this.currentConfig && !this.reconnect.isActive()) {
       this.log('Triggering reconnection...');
       this.stopNotificationLoop();
       this.stopHealthCheck();
-      this.startReconnect(this.currentConfig);
+      this.reconnect.start();
     }
-  }
-
-  /**
-   * Start reconnection attempts
-   */
-  startReconnect(config: IhcConfig, intervalMs = 30000): void {
-    this.stopReconnect();
-    this.currentConfig = config;
-
-    // Try immediately first
-    this.connect(config).then((success) => {
-      if (!success) {
-        this.log(`Reconnect failed, will retry every ${intervalMs / 1000}s`);
-        this.reconnectTimer = this.homey.setInterval(async () => {
-          this.log('Attempting to reconnect to IHC controller...');
-          const connected = await this.connect(config);
-          if (connected) {
-            this.stopReconnect();
-          }
-        }, intervalMs);
-      }
-    }).catch(this.error.bind(this));
   }
 
   /**
    * Stop reconnection attempts
    */
   stopReconnect(): void {
-    if (this.reconnectTimer) {
-      this.homey.clearInterval(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.reconnect.stop();
   }
 
   /**
