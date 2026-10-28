@@ -36,7 +36,7 @@ Added support for wireless push buttons as binary sensors:
 
 ## Hardware Test Results (2026-01-15)
 
-Tested against real IHC controller at `http://192.168.1.100`:
+Tested against a real IHC controller on the local network:
 
 | Test | Result |
 |------|--------|
