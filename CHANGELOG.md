@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.6] - 2026-10-28
+
+### Fixed
+- A quick tap on a wireless push button no longer also fires a long press a second later, and two quick taps are one double press without a long press after it
+- Devices that start while the app is logging in again in the background are no longer shown as "Not connected to IHC controller" until the next 30-second poll, and a new resource ID in a device's settings is still checked on the controller during a background login (saving waits at most 10 seconds for it)
+- Turning devices on or off and the flow cards no longer fail with "Not connected to IHC controller" for up to 30 seconds when a reconnect overlaps a background login that fails
+- Only one reconnect runs at a time. Two reconnects starting together could leave one retrying every 30 seconds for as long as the app ran.
+- While the app is logging in again in the background, adding a device no longer starts an extra reconnect, and real-time updates and the hourly battery check are no longer skipped
+- Deleted devices are no longer subscribed to state changes after the app logs in again
+
+### Changed
+- The settings page shows generic examples for the controller address and username
+- Housekeeping: lint clean-up, the hardware test script reads its login from the environment, accurate developer docs and release notes
+
 ## [0.9.5] - 2026-10-27
 
 ### Fixed
