@@ -3,7 +3,7 @@
 import Homey from 'homey';
 import { IhcApi } from './lib/ihc-api';
 import { NotificationLoop } from './lib/notification-loop';
-import { needsReconnect } from './lib/connection-check';
+import { ensureConnected } from './lib/connection-check';
 import { ReconnectScheduler } from './lib/reconnect-scheduler';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
@@ -99,23 +99,38 @@ class IhcApp extends Homey.App {
     this.registeredDevices.set(deviceId, { resourceId, callback });
     this.log(`Registered device ${deviceId} for updates (resource: ${resourceId})`);
 
-    // Try to connect if not authenticated and we have config
-    if (!this.api.isAuthenticated() && this.currentConfig) {
-      this.log('Not connected, attempting to connect...');
-      this.connect(this.currentConfig).catch(this.error.bind(this));
-    }
-
-    // Start notification loop if authenticated and not running
-    if (this.api.isAuthenticated() && !this.notificationLoop.isRunning()) {
-      this.startNotificationLoop();
-    } else if (isNewResource && this.notificationsEnabled) {
-      // Re-enable notifications with new resource
-      this.enableNotificationsForAllDevices();
-    }
+    // Connect, or start real-time updates, once any login in progress has finished
+    this.afterDeviceRegistered(isNewResource).catch((error) => {
+      this.error(`Failed to connect or enable notifications after registering device ${deviceId}:`, error);
+    });
 
     // Start batch polling as fallback if not already running
     if (!this.batchPollTimer && this.registeredDevices.size > 0) {
       this.startBatchPolling();
+    }
+  }
+
+  /**
+   * Follow-up of registerDevice(). isAuthenticated() is false during every
+   * re-auth, so this waits for logins in progress instead of starting a
+   * redundant connect or skipping the notification loop start.
+   */
+  private async afterDeviceRegistered(isNewResource: boolean): Promise<void> {
+    const connected = await ensureConnected(this.api, () => {
+      if (this.currentConfig && !this.reconnect.isActive()) {
+        this.log('Not connected, attempting to connect...');
+        this.triggerReconnect();
+      }
+    });
+    if (!connected) {
+      return;
+    }
+
+    if (!this.notificationLoop.isRunning()) {
+      await this.startNotificationLoop();
+    } else if (isNewResource && this.notificationsEnabled) {
+      // Re-enable notifications with new resource
+      await this.enableNotificationsForAllDevices();
     }
   }
 
@@ -244,7 +259,8 @@ class IhcApp extends Homey.App {
    * Check battery status from controller log
    */
   private async checkBatteryStatus(): Promise<void> {
-    if (!this.api.isAuthenticated() || this.registeredBatteryDevices.size === 0) {
+    // Waits for a login in progress instead of skipping the check during a re-auth
+    if (this.registeredBatteryDevices.size === 0 || !(await this.api.ready())) {
       return;
     }
 
@@ -323,14 +339,20 @@ class IhcApp extends Homey.App {
   }
 
   /**
-   * Start the notification loop for real-time updates
+   * Start the notification loop for real-time updates.
+   * Waits for a login in progress instead of skipping the start during a re-auth.
    */
-  startNotificationLoop(): void {
-    if (this.notificationLoop.isRunning()) {
+  async startNotificationLoop(): Promise<void> {
+    if (this.notificationLoop.isRunning() || this.registeredDevices.size === 0) {
       return;
     }
 
-    if (!this.api.isAuthenticated() || this.registeredDevices.size === 0) {
+    if (!(await this.api.ready())) {
+      return;
+    }
+
+    // Checked again: another caller may have started it while we waited
+    if (this.notificationLoop.isRunning() || this.registeredDevices.size === 0) {
       return;
     }
 
@@ -414,11 +436,13 @@ class IhcApp extends Homey.App {
     }
 
     // If not authenticated after any login in progress, try to reconnect
-    if (await needsReconnect(this.api)) {
+    const connected = await ensureConnected(this.api, () => {
       if (this.currentConfig && !this.reconnect.isActive()) {
         this.log('Batch poll: not authenticated, triggering reconnection');
         this.triggerReconnect();
       }
+    });
+    if (!connected) {
       return;
     }
 
@@ -580,7 +604,7 @@ class IhcApp extends Homey.App {
 
         // Start notification loop if we have registered devices
         if (this.registeredDevices.size > 0 && !this.notificationLoop.isRunning()) {
-          this.startNotificationLoop();
+          this.startNotificationLoop().catch((error) => this.error('Failed to start the notification loop:', error));
         }
 
         // Start battery checking if we have battery devices
@@ -654,9 +678,11 @@ class IhcApp extends Homey.App {
    * Perform health check - verify session is still valid
    */
   private async doHealthCheck(): Promise<void> {
-    if (await needsReconnect(this.api)) {
+    const connected = await ensureConnected(this.api, () => {
       this.log('Health check: not authenticated');
       this.triggerReconnect();
+    });
+    if (!connected) {
       return;
     }
 

@@ -2,30 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IhcApi } from '../lib/ihc-api';
 import type { IhcValue } from '../lib/ihc-types';
-import type { IhcTransport } from '../lib/ihc-transport';
-import type { FakeIhc } from './helpers/fake-ihc';
 import {
-  BUTTON, CREDENTIALS, RELAY, connectedApi, fakeController,
+  BUTTON, CREDENTIALS, RELAY, connectedApi, fakeController, heldLogins,
 } from './helpers/setup';
 import { delay, until } from './helpers/wait';
 
 const ON: IhcValue = { type: 'boolean', value: true };
-
-/** Once hold() is called, each login waits until the test answers or fails it. */
-function heldLogins(fake: FakeIhc) {
-  const held: Array<{ answer: () => void; fail: (error: Error) => void }> = [];
-  let holding = false;
-  const transport: IhcTransport = (request) => {
-    if (!holding || request.headers.SOAPAction !== 'authenticate') return fake.transport(request);
-    return new Promise((resolve, reject) => {
-      held.push({ answer: () => resolve(fake.transport(request)), fail: reject });
-    });
-  };
-  const hold = (): void => {
-    holding = true;
-  };
-  return { transport, held, hold };
-}
 
 /** What the device onoff/dim handlers and the flow actions do. */
 async function guardedCommand(api: IhcApi, resourceId: number, value: IhcValue): Promise<boolean> {

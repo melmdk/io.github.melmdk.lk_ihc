@@ -1,5 +1,6 @@
 import { IhcApi } from '../../lib/ihc-api';
 import type { IhcApiOptions } from '../../lib/ihc-api';
+import type { IhcTransport } from '../../lib/ihc-transport';
 import { FakeIhc } from './fake-ihc';
 import type { FakeIhcOptions } from './fake-ihc';
 
@@ -32,4 +33,20 @@ export async function connectedApi(
   api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
   if (!(await api.authenticate())) throw new Error('fake login failed');
   return { fake, api };
+}
+
+/** Once hold() is called, each login waits until the test answers or fails it. */
+export function heldLogins(fake: FakeIhc) {
+  const held: Array<{ answer: () => void; fail: (error: Error) => void }> = [];
+  let holding = false;
+  const transport: IhcTransport = (request) => {
+    if (!holding || request.headers.SOAPAction !== 'authenticate') return fake.transport(request);
+    return new Promise((resolve, reject) => {
+      held.push({ answer: () => resolve(fake.transport(request)), fail: reject });
+    });
+  };
+  const hold = (): void => {
+    holding = true;
+  };
+  return { transport, held, hold };
 }

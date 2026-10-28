@@ -1,12 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsReconnect } from '../lib/connection-check';
-import { BUTTON, connectedApi } from './helpers/setup';
-import { delay, until } from './helpers/wait';
+import { IhcApi } from '../lib/ihc-api';
+import { ensureConnected } from '../lib/connection-check';
+import { ReconnectScheduler } from '../lib/reconnect-scheduler';
+import {
+  BUTTON, CREDENTIALS, connectedApi, fakeController, heldLogins,
+} from './helpers/setup';
+import { delay, flush, until } from './helpers/wait';
 
-test('the batch poll and health check do not reconnect during a re-auth', async () => {
+/**
+ * The app's reconnect path: one ReconnectScheduler whose attempt logs in
+ * again like connect() (configure() clears the session, then authenticate()).
+ * A wrong "reconnect" decision therefore shows up as an extra login.
+ */
+function appReconnect(api: IhcApi) {
+  let attempts = 0;
+  const scheduler = new ReconnectScheduler({
+    connect: async () => {
+      attempts += 1;
+      api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
+      return api.authenticate();
+    },
+    setInterval: () => 'retry-timer', // retries are covered in reconnect-scheduler.test.ts
+    clearInterval: () => undefined,
+    log: () => undefined,
+    error: () => undefined,
+  });
+  return {
+    scheduler,
+    /** What registerDevice, doBatchPoll and doHealthCheck pass as `reconnect`. */
+    trigger: (): void => {
+      scheduler.start();
+    },
+    attempts: (): number => attempts,
+  };
+}
+
+test('device registration, the batch poll and the health check wait for a re-auth instead of reconnecting', async () => {
   const { fake, api } = await connectedApi();
   assert.equal(await api.enableNotifications([BUTTON]), true);
+  const reconnect = appReconnect(api);
   fake.expireSession();
   const release = fake.holdAuthentication();
 
@@ -15,32 +48,84 @@ test('the batch poll and health check do not reconnect during a re-auth', async 
   await until(() => fake.count('authenticate') === 2, 2000, 're-auth login');
 
   let decided = false;
-  const decision = needsReconnect(api).then((value) => {
+  const decision = ensureConnected(api, reconnect.trigger).then((connected) => {
     decided = true;
-    return value;
+    return connected;
   });
   await delay(20);
   const decidedDuringReauth = decided;
 
   release();
-  assert.equal(await decision, false, 'no reconnect: the re-auth restores the session');
+  const connected = await decision;
+  await delay(20); // a wrongly started reconnect would log in now
+  assert.equal(reconnect.attempts(), 0, 'no reconnect was started');
+  assert.equal(fake.count('authenticate'), 2, 'initial login + the re-auth: no reconnect login');
+  assert.equal(connected, true, 'the re-auth restored the session');
   assert.equal(decidedDuringReauth, false, 'the decision waits for the re-auth');
-  assert.equal(fake.count('authenticate'), 2, 'no second login in parallel');
   assert.notEqual(await poll, null);
+  reconnect.scheduler.stop();
 });
 
-test('the batch poll and health check still reconnect when the controller is down', async () => {
-  const { fake, api } = await connectedApi();
+test('the batch poll and the health check released by the same failed re-auth start one reconnect', async () => {
+  const fake = fakeController();
+  const logins = heldLogins(fake);
+  const api = new IhcApi({ transport: logins.transport });
+  api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
+  assert.equal(await api.authenticate(), true);
+  const reconnect = appReconnect(api);
+
+  logins.hold();
   fake.expireSession();
-  fake.failNext('authenticate', 'network');
-
   const poll = api.waitForChanges(1);
-  await until(() => fake.count('authenticate') === 2, 2000, 're-auth login');
-  assert.equal(await needsReconnect(api), true);
+  await until(() => logins.held.length === 1, 2000, 're-auth login');
+
+  let decided = 0;
+  const batchPoll = ensureConnected(api, reconnect.trigger).finally(() => {
+    decided += 1;
+  });
+  const healthCheck = ensureConnected(api, reconnect.trigger).finally(() => {
+    decided += 1;
+  });
+  await delay(20);
+  assert.equal(decided, 0, 'both wait for the re-auth');
+
+  logins.held[0].fail(new Error('Request timeout'));
   assert.equal(await poll, null);
+  assert.equal(await batchPoll, false);
+  assert.equal(await healthCheck, false);
+  await until(() => logins.held.length === 2, 2000, 'reconnect login');
+  logins.held[1].fail(new Error('Request timeout'));
+  await flush();
+
+  assert.equal(reconnect.attempts(), 1, 'one reconnect attempt for both triggers');
+  assert.equal(logins.held.length, 2, 're-auth + one reconnect login');
+  assert.equal(reconnect.scheduler.isActive(), true, 'the reconnect keeps retrying');
+  reconnect.scheduler.stop();
 });
 
-test('the batch poll and health check do not reconnect when connected', async () => {
-  const { api } = await connectedApi();
-  assert.equal(await needsReconnect(api), false);
+test('devices registered while the controller is down start one reconnect', async () => {
+  const { fake, api } = await connectedApi();
+  const reconnect = appReconnect(api);
+  fake.setUnreachable(true);
+  assert.equal(await api.waitForChanges(1), null, 'the re-auth failed: the session is lost');
+
+  const registrations = await Promise.all([
+    ensureConnected(api, reconnect.trigger),
+    ensureConnected(api, reconnect.trigger),
+    ensureConnected(api, reconnect.trigger),
+  ]);
+  await delay(20);
+
+  assert.deepEqual(registrations, [false, false, false]);
+  assert.equal(reconnect.attempts(), 1, 'one reconnect, not one connect per device');
+  reconnect.scheduler.stop();
+});
+
+test('the batch poll and the health check do not reconnect when connected', async () => {
+  const { fake, api } = await connectedApi();
+  const reconnect = appReconnect(api);
+  assert.equal(await ensureConnected(api, reconnect.trigger), true);
+  await delay(20);
+  assert.equal(reconnect.attempts(), 0);
+  assert.equal(fake.count('authenticate'), 1);
 });
