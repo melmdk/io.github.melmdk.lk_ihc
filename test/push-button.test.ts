@@ -100,3 +100,12 @@ test('a press that arrives while the device reads its initial state is kept', as
   await settle();
   assert.deepEqual(env.triggers, ['push_button_pressed']);
 });
+
+test('the device is marked available before the press trigger fires', async () => {
+  const { env, button1 } = await initButton();
+  env.events.length = 0;
+
+  await button1(ON);
+
+  assert.deepEqual(env.events.slice(0, 2), ['available', 'trigger: push_button_pressed']);
+});

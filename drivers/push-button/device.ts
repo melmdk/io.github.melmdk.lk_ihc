@@ -128,6 +128,12 @@ class PushButtonDevice extends Homey.Device {
         const capability = BUTTON_CAPABILITIES[buttonIndex - 1];
         const state = value.type === 'boolean' ? value.value : null;
 
+        // Mark the device available before any trigger fires (as before), without awaiting yet.
+        // A rejection is raised by the await below; this catch only keeps it from going
+        // unhandled if the state handling throws first.
+        const available = this.setAvailable();
+        available.catch(() => undefined);
+
         // Read and update the state before the first await: a press and its release can
         // arrive in one update, and the app calls this for both without waiting. Reading
         // after an await let both calls see the old state, so the release was missed and
@@ -147,7 +153,7 @@ class PushButtonDevice extends Homey.Device {
           }
         }
 
-        await this.setAvailable();
+        await available;
         if (state !== null) {
           await this.setCapabilityValue(capability, state).catch(this.error);
         }

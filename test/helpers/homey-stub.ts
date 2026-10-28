@@ -41,6 +41,8 @@ export class HomeyEnv {
   readonly availability: string[] = [];
   /** Flow trigger cards fired, in order. */
   readonly triggers: string[] = [];
+  /** Availability calls and triggers together, in call order ('available', 'trigger: <card>', ...). */
+  readonly events: string[] = [];
   readonly capabilityValues = new Map<string, unknown>();
   /** Update callbacks the device registered with the app, by device ID. */
   readonly callbacks = new Map<string, UpdateCallback>();
@@ -77,6 +79,7 @@ export class HomeyEnv {
       getDeviceTriggerCard: (card: string) => ({
         trigger: async (): Promise<void> => {
           this.triggers.push(card);
+          this.events.push(`trigger: ${card}`);
         },
       }),
     },
@@ -182,11 +185,13 @@ class FakeDevice {
 
   async setAvailable() {
     this.env.availability.push('available');
+    this.env.events.push('available');
     await settle();
   }
 
   async setUnavailable(message?: string) {
     this.env.availability.push(`unavailable: ${message}`);
+    this.env.events.push(`unavailable: ${message}`);
     await settle();
   }
 }
