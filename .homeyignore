@@ -1,25 +1,29 @@
-ref/
-plans/
+# A leading / matches at the app root only; the other patterns match at any depth.
+# The Homey CLI copies node_modules without these rules.
+
+# Development files
+/ref/
+/plans/
+/scripts/
 *.ts
 !*.d.ts
-tsconfig.json
-tsconfig.test.json
-.eslintrc.json
-CLAUDE.md
-.claude/
-.github/
+/tsconfig.json
+/tsconfig.test.json
+/.eslintrc.json
+/CLAUDE.md
+/.claude/
+/.github/
 
 # Test files
-test_button.py
-/scripts/
-test/
-.test-build/
+/test_button.py
+/test/
+/.test-build/
 
 # Not needed at runtime
-package-lock.json
-CHANGELOG.md
-CODE_OF_CONDUCT.md
-CONTRIBUTING.md
+/package-lock.json
+/CHANGELOG.md
+/CODE_OF_CONDUCT.md
+/CONTRIBUTING.md
 
-# xml2js browser bundle (3.3MB, unused in Node.js)
-**/xml2js.bc.js
+# The xml2js browser bundle (3.3 MB, unused in Node.js) is deleted by the
+# postinstall script in package.json, since these rules don't reach node_modules.
