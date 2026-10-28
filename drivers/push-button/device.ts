@@ -125,30 +125,31 @@ class PushButtonDevice extends Homey.Device {
     return async (value: IhcValue) => {
       try {
         const button = this.buttons[buttonIndex - 1];
-        await this.setAvailable();
+        const capability = BUTTON_CAPABILITIES[buttonIndex - 1];
+        const state = value.type === 'boolean' ? value.value : null;
 
-        if (value.type === 'boolean') {
-          const state = value.value as boolean;
-          const capability = BUTTON_CAPABILITIES[buttonIndex - 1];
-
-          // Get previous state
+        // Read and update the state before the first await: a press and its release can
+        // arrive in one update, and the app calls this for both without waiting. Reading
+        // after an await let both calls see the old state, so the release was missed and
+        // the long-press timer kept running.
+        if (state !== null) {
           const prevState = this.buttonStates.get(button.ihcId);
-
-          // Update state
-          await this.setCapabilityValue(capability, state).catch(this.error);
           this.buttonStates.set(button.ihcId, state);
 
-          // Handle button press (false/undefined -> true transition)
-          // Treat undefined as false (button not pressed) for initial state
-          const wasPressed = prevState === true;
-          if (!wasPressed && state === true) {
+          // Press: false/undefined -> true (undefined counts as released for the initial state)
+          if (prevState !== true && state) {
             this.handleButtonPress(buttonIndex);
           }
 
-          // Handle button release (true -> false transition)
-          if (prevState === true && state === false) {
+          // Release: true -> false
+          if (prevState === true && !state) {
             this.handleButtonRelease(buttonIndex);
           }
+        }
+
+        await this.setAvailable();
+        if (state !== null) {
+          await this.setCapabilityValue(capability, state).catch(this.error);
         }
       } catch (error) {
         this.error(`Failed to handle button ${buttonIndex} update:`, error);

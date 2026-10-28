@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { IhcValue } from '../lib/ihc-types';
+import { HomeyEnv, createDevice, settle } from './helpers/homey-stub';
+
+const ON: IhcValue = { type: 'boolean', value: true };
+const OFF: IhcValue = { type: 'boolean', value: false };
+const BUTTON_1 = 2001;
+
+/** A 4-button remote, all buttons released on the controller. */
+async function initButton() {
+  const env = new HomeyEnv();
+  env.data = { id: 'remote', productId: 0x4102 };
+  env.store = {
+    buttons: [BUTTON_1, 2002, 2003, 2004].map((ihcId, index) => ({ ihcId, name: `Button ${index + 1}` })),
+    ihcName: 'Hall / Remote',
+  };
+  env.settings = { buttonCount: 4 };
+  for (const button of env.store.buttons as Array<{ ihcId: number }>) env.values.set(button.ihcId, OFF);
+  const device = createDevice('push-button', env);
+  await device.onInit();
+  const button1 = env.callbacks.get('remote-btn1');
+  assert.ok(button1, 'button 1 registered with the app');
+  const storedState = (): boolean | undefined => (device as unknown as { buttonStates: Map<number, boolean> }).buttonStates.get(BUTTON_1);
+  return { env, button1, storedState };
+}
+
+/** What the app does with one long-poll answer: call the device for each change without awaiting. */
+async function dispatchTogether(callback: (value: IhcValue) => Promise<void> | void, values: IhcValue[]): Promise<void> {
+  await Promise.all(values.map((value) => callback(value)));
+}
+
+test('a quick tap that arrives as press and release in one update is one press, without a long press', async () => {
+  const { env, button1, storedState } = await initButton();
+
+  await dispatchTogether(button1, [ON, OFF]);
+  assert.equal(env.pendingTimers, 0, 'the release cancelled the long-press timer');
+  env.elapse(); // the long-press threshold passes
+  await settle();
+
+  assert.deepEqual(env.triggers, ['push_button_pressed']);
+  assert.equal(storedState(), false, 'the button is stored as released');
+  assert.equal(env.capabilityValues.get('button_btn1'), false);
+});
+
+test('two quick taps within the double-press window are one double press', async () => {
+  const { env, button1, storedState } = await initButton();
+
+  await dispatchTogether(button1, [ON, OFF]);
+  await dispatchTogether(button1, [ON, OFF]);
+  assert.equal(env.pendingTimers, 0, 'no long-press timer left running');
+  env.elapse();
+  await settle();
+
+  assert.deepEqual(env.triggers, ['push_button_pressed', 'push_button_double_pressed']);
+  assert.equal(storedState(), false);
+});
+
+test('a press held past the threshold is a long press', async () => {
+  const { env, button1, storedState } = await initButton();
+
+  await button1(ON);
+  env.elapse(); // held for longer than the threshold
+  await button1(OFF);
+  await settle();
+
+  assert.deepEqual(env.triggers, ['push_button_pressed', 'push_button_long_pressed']);
+  assert.equal(storedState(), false);
+});
