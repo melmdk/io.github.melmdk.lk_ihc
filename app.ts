@@ -5,6 +5,7 @@ import { IhcApi } from './lib/ihc-api';
 import { NotificationLoop } from './lib/notification-loop';
 import { ensureConnected } from './lib/connection-check';
 import { ReconnectScheduler } from './lib/reconnect-scheduler';
+import { removeDevice, resourceIdsOf } from './lib/device-resources';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
@@ -182,8 +183,13 @@ class IhcApp extends Homey.App {
    * Unregister a device from updates
    */
   unregisterDevice(deviceId: string): void {
-    this.registeredDevices.delete(deviceId);
+    const remainingResourceIds = removeDevice(this.registeredDevices, deviceId);
     this.log(`Unregistered device ${deviceId} from updates`);
+
+    // No device uses its resource any more: don't re-subscribe it after the next re-auth
+    if (remainingResourceIds) {
+      this.api.setNotificationResources(remainingResourceIds);
+    }
 
     // Stop everything if no more devices
     if (this.registeredDevices.size === 0) {
@@ -314,7 +320,7 @@ class IhcApp extends Homey.App {
    * Enable notifications for all registered resource IDs
    */
   private async enableNotificationsForAllDevices(): Promise<boolean> {
-    const resourceIds = [...new Set([...this.registeredDevices.values()].map((d) => d.resourceId))];
+    const resourceIds = resourceIdsOf(this.registeredDevices);
     if (resourceIds.length === 0) {
       this.log('No resources to enable notifications for');
       return false;
@@ -447,7 +453,7 @@ class IhcApp extends Homey.App {
     }
 
     // Collect all resource IDs
-    const resourceIds = [...new Set([...this.registeredDevices.values()].map((d) => d.resourceId))];
+    const resourceIds = resourceIdsOf(this.registeredDevices);
 
     try {
       // Fetch all values in one request
