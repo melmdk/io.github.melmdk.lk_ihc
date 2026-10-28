@@ -226,7 +226,8 @@ class PushButtonDevice extends Homey.Device {
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
 
-    if (!app.api?.isAuthenticated()) {
+    // Waits for a login in progress instead of showing "Not connected" during a re-auth
+    if (!(await app.api?.ready())) {
       this.setUnavailable('Not connected to IHC controller').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }

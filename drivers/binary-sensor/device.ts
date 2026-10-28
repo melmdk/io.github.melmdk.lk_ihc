@@ -95,7 +95,8 @@ class BinarySensorDevice extends Homey.Device {
   private async syncState(): Promise<void> {
     const app = this.homey.app as any;
 
-    if (!app.api?.isAuthenticated()) {
+    // Waits for a login in progress instead of showing "Not connected" during a re-auth
+    if (!(await app.api?.ready())) {
       this.setUnavailable('Not connected to IHC controller').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }
@@ -134,8 +135,8 @@ class BinarySensorDevice extends Homey.Device {
       const app = this.homey.app as any;
       const newResourceId = newSettings.resourceId as number;
 
-      // Validate resource ID exists on controller
-      if (app.api?.isAuthenticated()) {
+      // Validate resource ID exists on controller (after any login in progress)
+      if (await app.api?.ready()) {
         const isValid = await app.api.validateResourceId(newResourceId);
         if (!isValid) {
           throw new Error(`Resource ID ${newResourceId} not found on controller`);
