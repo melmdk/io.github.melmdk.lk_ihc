@@ -248,7 +248,7 @@ export class IhcApi {
     while (pending) {
       await pending.catch(() => false);
       const next = this.reauthPromise ?? this.loginPromise;
-      // A login that started while we waited (e.g. connect() overlapping a re-auth)
+      // A login that started or was queued while we waited (e.g. connect() behind a re-auth)
       pending = next === pending ? null : next;
     }
     return this.authenticated;
@@ -258,9 +258,15 @@ export class IhcApi {
    * Authenticate with IHC controller.
    * A login opens a new session, so the resources registered through
    * enableNotifications() are re-enabled on it.
+   * A silent re-authentication in progress finishes first, whatever its
+   * outcome: this login then comes last, so a stale re-auth that fails late
+   * can't mark the new session as lost.
    */
   async authenticate(): Promise<boolean> {
-    const attempt = this.loginAndResubscribe();
+    const previous = this.reauthPromise;
+    const attempt = previous
+      ? previous.catch(() => false).then(() => this.loginAndResubscribe())
+      : this.loginAndResubscribe();
     this.loginPromise = attempt;
     try {
       return await attempt;

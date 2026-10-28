@@ -110,26 +110,59 @@ test('ready() waits for every login in progress', async () => {
   const poll = api.waitForChanges(1);
   await until(() => logins.held.length === 1, 2000, 're-auth login');
 
+  // connect() during the re-auth: its login waits for the re-auth
+  api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
+  const login = api.authenticate();
   let readySettled = false;
   const ready = api.ready().then((value) => {
     readySettled = true;
     return value;
   });
+  await delay(20);
+  assert.equal(logins.held.length, 1, 'the connect login waits for the re-auth');
 
-  // connect() overlaps the re-auth with its own login
-  api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
-  const login = api.authenticate();
-  await until(() => logins.held.length === 2, 2000, 'connect login');
-
-  // The re-auth fails while connect()'s login is still pending
+  // The re-auth fails; only then is the connect login sent
   logins.held[0].fail(new Error('Request timeout'));
   assert.equal(await poll, null);
-  await delay(20);
+  await until(() => logins.held.length === 2, 2000, 'connect login');
   assert.equal(readySettled, false, 'ready() still waits for the connect login');
 
   logins.held[1].answer();
   assert.equal(await login, true);
   assert.equal(await ready, true);
+  assert.equal(api.isAuthenticated(), true, 'a re-auth that failed earlier does not mark the connect session as lost');
+  assert.deepEqual(fake.subscriptions(), [BUTTON]);
+});
+
+test('connect() during a re-auth that succeeds logs in after it, so its session is the one in use', async () => {
+  const fake = fakeController();
+  const logins = heldLogins(fake);
+  const api = new IhcApi({ transport: logins.transport });
+  api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
+  assert.equal(await api.authenticate(), true);
+  assert.equal(await api.enableNotifications([BUTTON]), true);
+
+  logins.hold();
+  fake.expireSession();
+  const poll = api.waitForChanges(1);
+  await until(() => logins.held.length === 1, 2000, 're-auth login');
+
+  api.configure({ url: 'http://10.0.0.1', ...CREDENTIALS });
+  const login = api.authenticate();
+  await delay(20);
+  assert.equal(logins.held.length, 1, 'the connect login waits for the re-auth');
+
+  logins.held[0].answer();
+  await until(() => logins.held.length === 2, 2000, 'connect login after the re-auth');
+  logins.held[1].answer();
+
+  assert.equal(await login, true);
+  assert.deepEqual(await poll, [], 'the re-auth worked: the loop polls again');
+  assert.equal(await api.ready(), true);
+  assert.equal(fake.latestSession, 'fake-session-3', 'the connect login came last');
+  assert.deepEqual(fake.subscriptions(), [BUTTON], 'the connect session is subscribed');
+  fake.setValue(BUTTON, ON);
+  assert.deepEqual(await api.waitForChanges(1), [{ resourceId: BUTTON, value: ON }]);
 });
 
 test('a re-auth joins a login in progress instead of starting a second one', async () => {
