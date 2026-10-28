@@ -1,15 +1,24 @@
 /**
  * IHC Controller API Test Script
- * Tests connectivity and basic operations against a real IHC controller
+ * Tests connectivity and basic operations against a real IHC controller.
+ * Reads the controller URL and credentials from IHC_URL, IHC_USERNAME and IHC_PASSWORD.
+ * Not part of the app archive (see .homeyignore and tsconfig.json).
  */
 
-import { IhcApi } from './lib/ihc-api';
-import { IhcProjectParser, groupDevicesByClass } from './lib/ihc-project';
+import { IhcApi } from '../lib/ihc-api';
+import { IhcProjectParser, groupDevicesByClass } from '../lib/ihc-project';
+
+const { IHC_URL, IHC_USERNAME, IHC_PASSWORD } = process.env;
+if (!IHC_URL || !IHC_USERNAME || !IHC_PASSWORD) {
+  console.error('Usage: IHC_URL=http://<controller> IHC_USERNAME=<user> IHC_PASSWORD=<password> node .test-build/scripts/test-ihc.js');
+  console.error('(build it first with: npx tsc -p tsconfig.test.json)');
+  process.exit(1);
+}
 
 const CONFIG = {
-  url: 'http://192.168.1.100',
-  username: 'your-username',
-  password: 'your-password',
+  url: IHC_URL,
+  username: IHC_USERNAME,
+  password: IHC_PASSWORD,
 };
 
 // Sample resource IDs: replace them with your own
@@ -47,8 +56,8 @@ async function runTests() {
       console.log('✗ Authentication failed - check credentials');
       return;
     }
-  } catch (error: any) {
-    console.log(`✗ Authentication error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ Authentication error: ${(error as Error).message}`);
     return;
   }
   console.log('');
@@ -67,8 +76,8 @@ async function runTests() {
     } else {
       console.log('✗ Failed to get system info');
     }
-  } catch (error: any) {
-    console.log(`✗ System info error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ System info error: ${(error as Error).message}`);
   }
   console.log('');
 
@@ -86,8 +95,8 @@ async function runTests() {
       } else {
         console.log(`✗ ${light.name} (${light.id}): No value returned`);
       }
-    } catch (error: any) {
-      console.log(`✗ ${light.name} (${light.id}): ${error.message}`);
+    } catch (error) {
+      console.log(`✗ ${light.name} (${light.id}): ${(error as Error).message}`);
     }
   }
   console.log('');
@@ -105,8 +114,8 @@ async function runTests() {
       } else {
         console.log(`✗ ${sensor.name} (${sensor.id}): No value returned`);
       }
-    } catch (error: any) {
-      console.log(`✗ ${sensor.name} (${sensor.id}): ${error.message}`);
+    } catch (error) {
+      console.log(`✗ ${sensor.name} (${sensor.id}): ${(error as Error).message}`);
     }
   }
   console.log('');
@@ -126,8 +135,8 @@ async function runTests() {
         .find((r) => r.id === id)?.name || 'unknown';
       console.log(`  ${name} (${id}): ${JSON.stringify(value)}`);
     }
-  } catch (error: any) {
-    console.log(`✗ Batch read error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ Batch read error: ${(error as Error).message}`);
   }
   console.log('');
 
@@ -156,8 +165,8 @@ async function runTests() {
     console.log(`  Restoring to ${currentBrightness}%...`);
     await api.setResourceValue(testLight.id, { type: 'integer', value: currentBrightness });
     console.log('  ✓ Restored');
-  } catch (error: any) {
-    console.log(`✗ Write test error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ Write test error: ${(error as Error).message}`);
   }
   console.log('');
 
@@ -178,8 +187,8 @@ async function runTests() {
 
     const state = await api.getState();
     console.log(`  Controller state: ${state || 'N/A'}`);
-  } catch (error: any) {
-    console.log(`✗ Project info error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ Project info error: ${(error as Error).message}`);
   }
   console.log('');
 
@@ -216,8 +225,8 @@ async function runTests() {
     } else {
       console.log('✗ Failed to download project');
     }
-  } catch (error: any) {
-    console.log(`✗ Project discovery error: ${error.message}`);
+  } catch (error) {
+    console.log(`✗ Project discovery error: ${(error as Error).message}`);
   }
   console.log('');
 

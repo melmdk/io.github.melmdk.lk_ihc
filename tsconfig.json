@@ -4,5 +4,5 @@
     "allowJs": true,
     "outDir": ".homeybuild/"
   },
-  "exclude": ["test-ihc.ts", "test/**", ".test-build/**"]
+  "exclude": ["scripts/**", "test/**", ".test-build/**"]
 }
