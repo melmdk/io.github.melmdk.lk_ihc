@@ -46,6 +46,10 @@ export class HomeyEnv {
   readonly callbacks = new Map<string, UpdateCallback>();
   private readonly timers = new Map<number, TimerCallback>();
   private nextTimer = 1;
+  /** While set, requestResourceValue() reads wait for it (see holdReads()). */
+  private readGate: Promise<void> | null = null;
+  /** requestResourceValue() calls waiting on the read gate. */
+  heldReads = 0;
 
   readonly app = {
     api: this.api,
@@ -56,8 +60,14 @@ export class HomeyEnv {
     registerBatteryDevice: (): void => undefined,
     unregisterBatteryDevice: (): void => undefined,
     requestResourceValue: async (resourceId: number): Promise<IhcValue | null> => {
+      // The controller's answer is read now; a held read answers it later
+      const value = this.values.get(resourceId) ?? null;
+      if (this.readGate) {
+        this.heldReads += 1;
+        await this.readGate;
+      }
       await settle();
-      return this.values.get(resourceId) ?? null;
+      return value;
     },
   };
 
@@ -79,6 +89,18 @@ export class HomeyEnv {
       this.timers.delete(id);
     },
   };
+
+  /** Hold requestResourceValue() answers until the returned function is called. */
+  holdReads(): () => void {
+    let release!: () => void;
+    this.readGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      this.readGate = null;
+      release();
+    };
+  }
 
   /** Run every pending this.homey.setTimeout callback, as if its delay has passed. */
   elapse(): void {

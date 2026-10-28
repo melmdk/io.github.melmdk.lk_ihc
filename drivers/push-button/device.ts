@@ -243,9 +243,11 @@ class PushButtonDevice extends Homey.Device {
         const capability = BUTTON_CAPABILITIES[i];
         const value = values[i];
 
-        if (value && value.type === 'boolean') {
-          await this.setCapabilityValue(capability, value.value as boolean).catch(this.error);
+        // Only seed a button no update has set yet (syncState runs once, from onInit): an
+        // update that arrived while the values were read is newer than the read.
+        if (value && value.type === 'boolean' && !this.buttonStates.has(button.ihcId)) {
           this.buttonStates.set(button.ihcId, value.value as boolean);
+          await this.setCapabilityValue(capability, value.value as boolean).catch(this.error);
         }
       }
 

@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { IhcValue } from '../lib/ihc-types';
 import { HomeyEnv, createDevice, settle } from './helpers/homey-stub';
+import { until } from './helpers/wait';
 
 const ON: IhcValue = { type: 'boolean', value: true };
 const OFF: IhcValue = { type: 'boolean', value: false };
 const BUTTON_1 = 2001;
 
-/** A 4-button remote, all buttons released on the controller. */
-async function initButton() {
+/** A 4-button remote, all buttons released on the controller, not initialised yet. */
+function buttonDevice() {
   const env = new HomeyEnv();
   env.data = { id: 'remote', productId: 0x4102 };
   env.store = {
@@ -18,10 +19,16 @@ async function initButton() {
   env.settings = { buttonCount: 4 };
   for (const button of env.store.buttons as Array<{ ihcId: number }>) env.values.set(button.ihcId, OFF);
   const device = createDevice('push-button', env);
+  const storedState = (): boolean | undefined => (device as unknown as { buttonStates: Map<number, boolean> }).buttonStates.get(BUTTON_1);
+  return { env, device, storedState };
+}
+
+/** The remote after onInit(), with button 1's update callback. */
+async function initButton() {
+  const { env, device, storedState } = buttonDevice();
   await device.onInit();
   const button1 = env.callbacks.get('remote-btn1');
   assert.ok(button1, 'button 1 registered with the app');
-  const storedState = (): boolean | undefined => (device as unknown as { buttonStates: Map<number, boolean> }).buttonStates.get(BUTTON_1);
   return { env, button1, storedState };
 }
 
@@ -66,4 +73,30 @@ test('a press held past the threshold is a long press', async () => {
 
   assert.deepEqual(env.triggers, ['push_button_pressed', 'push_button_long_pressed']);
   assert.equal(storedState(), false);
+});
+
+test('a press that arrives while the device reads its initial state is kept', async () => {
+  const { env, device, storedState } = buttonDevice();
+  const releaseReads = env.holdReads();
+
+  // onInit() registers the buttons, then reads their state (released) from the controller
+  const init = device.onInit();
+  await until(() => env.heldReads > 0, 2000, 'the initial read');
+  const button1 = env.callbacks.get('remote-btn1');
+  assert.ok(button1);
+
+  // The button is pressed before that read answers
+  await button1(ON);
+  releaseReads();
+  await init;
+
+  assert.equal(storedState(), true, 'the older initial read did not overwrite the press');
+  assert.equal(env.capabilityValues.get('button_btn1'), true);
+  assert.deepEqual(env.triggers, ['push_button_pressed']);
+
+  await button1(OFF);
+  assert.equal(env.pendingTimers, 0, 'the release was seen and cancelled the long-press timer');
+  env.elapse();
+  await settle();
+  assert.deepEqual(env.triggers, ['push_button_pressed']);
 });
