@@ -44,7 +44,7 @@ class PushButtonDevice extends Homey.Device {
     this.buttonCount = this.getSetting('buttonCount') || 4;
 
     if (this.buttons.length === 0) {
-      this.setUnavailable('No buttons configured');
+      this.setUnavailable('No buttons configured').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }
 
@@ -52,7 +52,7 @@ class PushButtonDevice extends Homey.Device {
     try {
       await this.setupCapabilities();
     } catch (err) {
-      this.error(`setupCapabilities failed:`, err);
+      this.error('setupCapabilities failed:', err);
     }
 
     // Register for updates from each button
@@ -100,7 +100,7 @@ class PushButtonDevice extends Homey.Device {
 
     // Ensure alarm_battery is present
     if (!this.hasCapability('alarm_battery')) {
-      await this.addCapability('alarm_battery').catch((err) => this.error(`Failed to add alarm_battery:`, err));
+      await this.addCapability('alarm_battery').catch((err) => this.error('Failed to add alarm_battery:', err));
     }
   }
 
@@ -167,7 +167,7 @@ class PushButtonDevice extends Homey.Device {
     // Clear any existing long press timer
     const existingTimer = this.longPressTimers.get(buttonIndex);
     if (existingTimer) {
-      clearTimeout(existingTimer);
+      this.homey.clearTimeout(existingTimer);
     }
 
     // Reset long press triggered flag
@@ -178,7 +178,7 @@ class PushButtonDevice extends Homey.Device {
       this.homey.flow
         .getDeviceTriggerCard('push_button_double_pressed')
         .trigger(this, { button: buttonIndex }, { button: buttonIndex })
-        .catch((err) => this.error(`Double press flow trigger failed:`, err));
+        .catch((err) => this.error('Double press flow trigger failed:', err));
       this.log(`Button ${buttonIndex} double pressed`);
       // Clear last press time to prevent triple-press being detected as another double
       this.lastPressTime.set(buttonIndex, 0);
@@ -190,17 +190,17 @@ class PushButtonDevice extends Homey.Device {
       this.homey.flow
         .getDeviceTriggerCard('push_button_pressed')
         .trigger(this, { button: buttonIndex }, { button: buttonIndex })
-        .catch((err) => this.error(`Single press flow trigger failed:`, err));
+        .catch((err) => this.error('Single press flow trigger failed:', err));
       this.log(`Button ${buttonIndex} pressed`);
     }
 
     // Start long press timer
-    const timer = setTimeout(() => {
+    const timer = this.homey.setTimeout(() => {
       this.longPressTriggered.set(buttonIndex, true);
       this.homey.flow
         .getDeviceTriggerCard('push_button_long_pressed')
         .trigger(this, { button: buttonIndex }, { button: buttonIndex })
-        .catch((err) => this.error(`Long press flow trigger failed:`, err));
+        .catch((err) => this.error('Long press flow trigger failed:', err));
       this.log(`Button ${buttonIndex} long pressed`);
     }, LONG_PRESS_THRESHOLD);
 
@@ -214,7 +214,7 @@ class PushButtonDevice extends Homey.Device {
     // Cancel long press timer on release
     const timer = this.longPressTimers.get(buttonIndex);
     if (timer) {
-      clearTimeout(timer);
+      this.homey.clearTimeout(timer);
       this.longPressTimers.delete(buttonIndex);
     }
   }
@@ -226,7 +226,7 @@ class PushButtonDevice extends Homey.Device {
     const app = this.homey.app as any;
 
     if (!app.api?.isAuthenticated()) {
-      this.setUnavailable('Not connected to IHC controller');
+      this.setUnavailable('Not connected to IHC controller').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }
 
@@ -250,7 +250,7 @@ class PushButtonDevice extends Homey.Device {
       await this.setAvailable();
     } catch (error) {
       this.error('Failed to sync state:', error);
-      this.setUnavailable('Connection error');
+      this.setUnavailable('Connection error').catch((error) => this.error('Failed to mark the device unavailable:', error));
     }
   }
 
@@ -280,7 +280,7 @@ class PushButtonDevice extends Homey.Device {
 
     // Clear all long press timers
     for (const timer of this.longPressTimers.values()) {
-      clearTimeout(timer);
+      this.homey.clearTimeout(timer);
     }
     this.longPressTimers.clear();
 

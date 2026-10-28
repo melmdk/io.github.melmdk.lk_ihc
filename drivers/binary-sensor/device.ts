@@ -27,7 +27,7 @@ class BinarySensorDevice extends Homey.Device {
     this.inverting = this.getSetting('inverting') ?? false;
 
     if (!this.resourceId) {
-      this.setUnavailable('Resource ID not configured');
+      this.setUnavailable('Resource ID not configured').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }
 
@@ -96,7 +96,7 @@ class BinarySensorDevice extends Homey.Device {
     const app = this.homey.app as any;
 
     if (!app.api?.isAuthenticated()) {
-      this.setUnavailable('Not connected to IHC controller');
+      this.setUnavailable('Not connected to IHC controller').catch((error) => this.error('Failed to mark the device unavailable:', error));
       return;
     }
 
@@ -104,7 +104,7 @@ class BinarySensorDevice extends Homey.Device {
       const value = await app.requestResourceValue(this.resourceId);
 
       if (value === null) {
-        this.setUnavailable('Failed to read resource value');
+        this.setUnavailable('Failed to read resource value').catch((error) => this.error('Failed to mark the device unavailable:', error));
         return;
       }
 
@@ -121,7 +121,7 @@ class BinarySensorDevice extends Homey.Device {
       }
     } catch (error) {
       this.error('Failed to sync state:', error);
-      this.setUnavailable('Connection error');
+      this.setUnavailable('Connection error').catch((error) => this.error('Failed to mark the device unavailable:', error));
     }
   }
 

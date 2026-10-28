@@ -5,9 +5,9 @@ import { IhcApi } from './lib/ihc-api';
 
 interface ApiRequest {
   homey?: Homey;
-  body?: any;
-  query?: any;
-  params?: any;
+  body?: { url?: string; username?: string; password?: string };
+  query?: unknown;
+  params?: unknown;
 }
 
 module.exports = {
@@ -33,8 +33,8 @@ module.exports = {
 
       const info = await api.getSystemInfo();
       return { success: true, info };
-    } catch (error: any) {
-      return { success: false, error: error.message || 'Connection failed' };
+    } catch (error) {
+      return { success: false, error: (error as Error).message || 'Connection failed' };
     }
   },
 };

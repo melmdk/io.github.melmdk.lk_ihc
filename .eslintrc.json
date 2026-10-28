@@ -32,6 +32,13 @@
       "parserOptions": { "project": "./tsconfig.test.json" }
     },
     {
+      "files": ["test/**/*.ts"],
+      "rules": {
+        "@typescript-eslint/no-floating-promises": "off",
+        "homey-app/global-timers": "off"
+      }
+    },
+    {
       "files": ["scripts/**/*.ts"],
       "rules": {
         "no-console": "off",

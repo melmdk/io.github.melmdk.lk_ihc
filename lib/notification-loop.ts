@@ -25,6 +25,7 @@ export interface NotificationLoopOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+// eslint-disable-next-line homey-app/global-timers -- lib code has no Homey instance; the backoff delay settles on its own and a stopped loop exits after it
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**

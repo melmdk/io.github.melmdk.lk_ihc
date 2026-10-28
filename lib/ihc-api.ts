@@ -88,7 +88,8 @@ export class IhcApi {
       case 'float':
         return `<value xsi:type="a:WSFloatingPointValue" xmlns:a="${ns}"><a:floatingPointValue>${value.value.toFixed(2)}</a:floatingPointValue></value>`;
       case 'enum':
-        return `<value xsi:type="a:WSEnumValue" xmlns:a="${ns}"><a:definitionTypeID>${value.definitionTypeID}</a:definitionTypeID><a:enumValueID>${value.enumValueID}</a:enumValueID><a:enumName>${value.enumName}</a:enumName></value>`;
+        return `<value xsi:type="a:WSEnumValue" xmlns:a="${ns}"><a:definitionTypeID>${value.definitionTypeID}</a:definitionTypeID>`
+          + `<a:enumValueID>${value.enumValueID}</a:enumValueID><a:enumName>${value.enumName}</a:enumName></value>`;
       default:
         throw new Error(`Unknown value type: ${(value as IhcValue).type}`);
     }
@@ -125,6 +126,7 @@ export class IhcApi {
 
     // Check for retry-able status codes
     if (RETRY_STATUS_CODES.includes(response.statusCode) && retries > 0) {
+      // eslint-disable-next-line homey-app/global-timers -- lib code has no Homey instance; a 200 ms delay that settles on its own
       await new Promise((resolve) => setTimeout(resolve, DEFAULTS.RETRY_DELAY));
       return this.request(endpoint, action, body, retries - 1);
     }
@@ -495,6 +497,7 @@ export class IhcApi {
     const success = await this.setResourceValue(resourceId, { type: 'boolean', value: true });
     if (!success) return false;
 
+    // eslint-disable-next-line homey-app/global-timers -- lib code has no Homey instance; a short pulse delay that settles on its own
     await new Promise((resolve) => setTimeout(resolve, durationMs));
     return this.setResourceValue(resourceId, { type: 'boolean', value: false });
   }

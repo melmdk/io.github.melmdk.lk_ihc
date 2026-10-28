@@ -17,6 +17,12 @@ interface RegisteredDevice {
   callback: DeviceUpdateCallback;
 }
 
+/** A requestResourceValue() caller waiting for the next batched read */
+interface ValueWaiter {
+  resolve: (value: IhcValue | null) => void;
+  reject: (error: Error) => void;
+}
+
 interface RegisteredBatteryDevice {
   sensorName: string;  // Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
   callback: BatteryUpdateCallback;
@@ -38,7 +44,7 @@ class IhcApp extends Homey.App {
   private healthCheckInterval = 5 * 60 * 1000; // Check connection every 5 minutes
   private currentConfig: IhcConfig | null = null;
   private consecutivePollErrors = 0;
-  private pendingValueRequests = new Map<number, Array<{ resolve: (v: IhcValue | null) => void; reject: (e: Error) => void }>>();
+  private pendingValueRequests = new Map<number, ValueWaiter[]>();
   private batchRequestScheduled = false;
 
   async onInit() {
@@ -148,7 +154,9 @@ class IhcApp extends Homey.App {
 
       if (!this.batchRequestScheduled) {
         this.batchRequestScheduled = true;
-        Promise.resolve().then(() => this.flushPendingRequests());
+        Promise.resolve()
+          .then(() => this.flushPendingRequests())
+          .catch((error) => this.error('Failed to flush batched value requests:', error));
       }
     });
   }
