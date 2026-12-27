@@ -1,6 +1,5 @@
 # LK IHC Control for Homey
 
-[![Homey App Store](https://img.shields.io/badge/Homey-App%20Store-blue)](https://homey.app/a/io.github.melmdk.lk_ihc/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 Native integration for **LK IHC (Intelligent House Control)** systems with Homey Pro.
