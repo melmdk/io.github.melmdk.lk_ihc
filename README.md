@@ -73,13 +73,7 @@ Both systems use the same IHC Controller hardware and SOAP API.
 
 ## Installation
 
-### From Homey App Store
-
-1. Open the Homey app
-2. Go to **Apps** > **+** > Search for "LK IHC Control"
-3. Install the app
-
-### From Source (Development)
+### From Source
 
 ```bash
 git clone https://github.com/melmdk/io.github.melmdk.lk_ihc.git
