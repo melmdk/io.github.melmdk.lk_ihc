@@ -511,9 +511,7 @@ class IhcApp extends Homey.App {
     // Set brightness action
     const setBrightnessAction = this.homey.flow.getActionCard('set_brightness');
     setBrightnessAction.registerRunListener(async (args) => {
-      const device = args.device;
-      const brightness = args.brightness / 100; // Convert 0-100 to 0-1
-      await device.setCapabilityValue('dim', brightness);
+      await args.device.setBrightness(args.brightness);
       return true;
     });
 

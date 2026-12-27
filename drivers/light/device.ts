@@ -20,15 +20,11 @@ class LightDevice extends Homey.Device {
       return;
     }
 
-    // Register capability listeners
-    this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
-
-    if (this.dimmable && this.hasCapability('dim')) {
-      this.registerCapabilityListener('dim', this.onCapabilityDim.bind(this));
-    } else if (!this.dimmable && this.hasCapability('dim')) {
+    if (!this.dimmable && this.hasCapability('dim')) {
       // Remove dim capability if not dimmable
       await this.removeCapability('dim').catch(() => {});
     }
+    this.registerListeners();
 
     // Register for ongoing updates
     const app = this.homey.app as any;
@@ -50,6 +46,26 @@ class LightDevice extends Homey.Device {
       await this.updateFromValue(value);
     } catch (error) {
       this.error('Failed to handle batch update:', error);
+    }
+  }
+
+  /**
+   * Listen for on/off and level requests.
+   *
+   * Moving the slider of a light that is off makes Homey request onoff and dim together.
+   * Handled apart, "on" writes 100 and races the chosen level, so they are taken as one.
+   */
+  private registerListeners(): void {
+    if (this.dimmable && this.hasCapability('dim')) {
+      this.registerMultipleCapabilityListener(['onoff', 'dim'], async ({ onoff, dim }) => {
+        if (typeof dim === 'number' && onoff !== false) {
+          await this.onCapabilityDim(dim);
+        } else {
+          await this.onCapabilityOnOff(onoff === true);
+        }
+      });
+    } else {
+      this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
     }
   }
 
@@ -110,6 +126,17 @@ class LightDevice extends Homey.Device {
 
     // Also update onoff based on brightness
     await this.setCapabilityValue('onoff', brightness > 0).catch(this.error);
+  }
+
+  /**
+   * Set the brightness (0-100) from a flow card, the same way the slider does.
+   * setCapabilityValue() alone would only change the value shown in Homey.
+   */
+  async setBrightness(percent: number): Promise<void> {
+    if (!this.dimmable) {
+      throw new Error('This light cannot be dimmed');
+    }
+    await this.triggerCapabilityListener('dim', percent / 100);
   }
 
   /**
@@ -199,10 +226,10 @@ class LightDevice extends Homey.Device {
       this.dimmable = newSettings.dimmable as boolean;
       if (this.dimmable && !this.hasCapability('dim')) {
         await this.addCapability('dim');
-        this.registerCapabilityListener('dim', this.onCapabilityDim.bind(this));
       } else if (!this.dimmable && this.hasCapability('dim')) {
         await this.removeCapability('dim');
       }
+      this.registerListeners();
     }
   }
 

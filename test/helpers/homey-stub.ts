@@ -22,7 +22,11 @@ export interface StubApi {
   ready: () => Promise<boolean>;
   isAuthenticated: () => boolean;
   validateResourceId: (resourceId: number) => Promise<boolean>;
+  setResourceValue?: (resourceId: number, value: IhcValue) => Promise<boolean>;
 }
+
+type CapabilityListener = (value: unknown) => Promise<void>;
+type MultipleCapabilityListener = (values: Record<string, unknown>) => Promise<void>;
 
 /** One device under test: its data, store and settings, the app it talks to, and what it did. */
 export class HomeyEnv {
@@ -44,6 +48,9 @@ export class HomeyEnv {
   /** Availability calls and triggers together, in call order ('available', 'trigger: <card>', ...). */
   readonly events: string[] = [];
   readonly capabilityValues = new Map<string, unknown>();
+  readonly capabilityListeners = new Map<string, CapabilityListener>();
+  /** Capabilities the device lost; it starts with all it asks about. */
+  readonly removedCapabilities = new Set<string>();
   /** Update callbacks the device registered with the app, by device ID. */
   readonly callbacks = new Map<string, UpdateCallback>();
   private readonly timers = new Map<number, { callback: TimerCallback; ms: number }>();
@@ -122,6 +129,16 @@ export class HomeyEnv {
     return [...this.timers.values()].map(({ ms }) => ms);
   }
 
+  /** Homey asks the device to change these capabilities, all at once and in this order. */
+  async request(values: Record<string, unknown>): Promise<void> {
+    await Promise.all(Object.entries(values).map(async ([capability, value]) => {
+      const listener = this.capabilityListeners.get(capability);
+      if (!listener) throw new Error(`Missing Capability Listener: ${capability}`);
+      await listener(value);
+      this.capabilityValues.set(capability, value);
+    }));
+  }
+
   /** Replace the app's api (keeps this.homey.app pointing at the new one). */
   useApi(api: StubApi): void {
     this.api = api;
@@ -159,20 +176,59 @@ class FakeDevice {
     // quiet
   }
 
-  hasCapability() {
-    return true;
+  hasCapability(capability: string) {
+    return !this.env.removedCapabilities.has(capability);
   }
 
-  async addCapability() {
+  async addCapability(capability: string) {
+    this.env.removedCapabilities.delete(capability);
     await settle();
   }
 
-  async removeCapability() {
+  async removeCapability(capability: string) {
+    this.env.removedCapabilities.add(capability);
     await settle();
   }
 
-  registerCapabilityListener() {
-    // not exercised
+  /** The last listener registered for a capability wins, as in the SDK. */
+  registerCapabilityListener(capability: string, listener: CapabilityListener) {
+    this.env.capabilityListeners.set(capability, listener);
+  }
+
+  /** As in the SDK: requests within `timeout` ms of each other reach the listener as one. */
+  registerMultipleCapabilityListener(capabilities: string[], listener: MultipleCapabilityListener, timeout = 250) {
+    let pending: Array<{ capability: string; value: unknown; resolve: () => void; reject: (error: unknown) => void }> = [];
+    let timer: NodeJS.Timeout | undefined;
+    const run = async (): Promise<void> => {
+      const updates = pending;
+      pending = [];
+      const values: Record<string, unknown> = {};
+      updates.forEach(({ capability, value }) => {
+        values[capability] = value;
+      });
+      try {
+        await listener(values);
+        updates.forEach(({ resolve }) => resolve());
+      } catch (error) {
+        updates.forEach(({ reject }) => reject(error));
+      }
+    };
+    capabilities.forEach((capability) => this.registerCapabilityListener(capability, (value) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        run().catch(() => undefined); // run() hands every failure to the requests
+      }, timeout);
+      return new Promise((resolve, reject) => {
+        pending.push({
+          capability, value, resolve, reject,
+        });
+      });
+    }));
+  }
+
+  /** As in the SDK: runs the listener, then shows the value. */
+  async triggerCapabilityListener(capability: string, value: unknown) {
+    await this.env.request({ [capability]: value });
   }
 
   getCapabilityValue(capability: string) {
@@ -210,6 +266,8 @@ internals._load = (request, ...rest) => (
 
 /** The driver device methods the tests call. */
 export interface DeviceUnderTest {
+  /** Light only. */
+  setBrightness?(percent: number): Promise<void>;
   onInit(): Promise<void>;
   onSettings(event: {
     oldSettings: Record<string, unknown>;
