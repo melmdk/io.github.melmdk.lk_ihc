@@ -3,7 +3,8 @@
     "allow": [
       "Bash(npx tsx:*)",
       "Bash(find:*)",
-      "Bash(npm run lint:*)"
+      "Bash(npm run lint:*)",
+      "Bash(timeout 45 tail:*)"
     ]
   }
 }
