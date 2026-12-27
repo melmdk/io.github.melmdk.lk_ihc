@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.7] - 2026-12-27
+
+### Fixed
+- Turning on a dimmable light with the slider no longer sometimes sets it to 100%. Homey sends "on" and the chosen level together, and the app wrote both to the controller, so "on" (100%) could win.
+- The "Set brightness" flow card now changes the light itself. It only changed the value shown in Homey.
+
 ## [0.9.6] - 2026-10-28
 
 ### Fixed

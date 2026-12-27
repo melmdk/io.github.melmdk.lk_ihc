@@ -19,5 +19,8 @@
   },
   "0.9.6": {
     "en": "A quick tap on a wireless push button no longer also fires a long press, and devices no longer show \"Not connected to IHC controller\" while the app is logging in again in the background. The app also runs only one reconnect at a time."
+  },
+  "0.9.7": {
+    "en": "Turning on a dimmable light with the slider now always gives the level you chose, not sometimes 100%. The \"Set brightness\" flow card now changes the light itself."
   }
 }
