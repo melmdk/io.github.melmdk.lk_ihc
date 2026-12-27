@@ -193,7 +193,6 @@ The full mapping is in `lib/device-types.ts`.
 │   ├── battery-status.ts     # Battery warnings in the log to devices
 │   ├── device-resources.ts   # Resource IDs of the registered devices
 │   ├── device-types.ts       # Product ID to device type mappings
-│   ├── product-images.ts     # Product ID to pairing image mappings
 │   └── constants.ts          # Shared constants
 ├── drivers/
 │   ├── light/               # Dimmable and relay lights

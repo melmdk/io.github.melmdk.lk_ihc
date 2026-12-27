@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Values containing the word "default" no longer make the app log in again
 
 ### Changed
+- New device icons and pictures, drawn for this app
 - The app polls all values every 5 minutes while real-time updates work, and every 30 seconds when they do not
 
 ### Removed
