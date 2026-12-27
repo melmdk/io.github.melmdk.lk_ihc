@@ -53,6 +53,12 @@ export class HomeyEnv {
   readonly removedCapabilities = new Set<string>();
   /** Update callbacks the device registered with the app, by device ID. */
   readonly callbacks = new Map<string, UpdateCallback>();
+  /** What the device registered to receive its signal strength. */
+  signalCallback: ((signal: number) => void) | null = null;
+  /** holdResource() calls: resource ID and duration. */
+  readonly holds: Array<[number, number]> = [];
+  /** setSettings() calls. */
+  readonly settingsWritten: Array<Record<string, unknown>> = [];
   private readonly timers = new Map<number, { callback: TimerCallback; ms: number }>();
   private nextTimer = 1;
   /** While set, requestResourceValue() reads wait for it (see holdReads()). */
@@ -66,6 +72,13 @@ export class HomeyEnv {
       this.callbacks.set(deviceId, callback);
     },
     unregisterDevice: (): void => undefined,
+    registerAirlinkDevice: (_deviceId: string, _ihcId: number, callback: (signal: number) => void): void => {
+      this.signalCallback = callback;
+    },
+    unregisterAirlinkDevice: (): void => undefined,
+    holdResource: async (resourceId: number, durationMs: number): Promise<void> => {
+      this.holds.push([resourceId, durationMs]);
+    },
     registerBatteryDevice: (): void => undefined,
     unregisterBatteryDevice: (): void => undefined,
     requestResourceValue: async (resourceId: number): Promise<IhcValue | null> => {
@@ -240,7 +253,8 @@ class FakeDevice {
     await settle();
   }
 
-  async setSettings() {
+  async setSettings(settings: Record<string, unknown>) {
+    this.env.settingsWritten.push(settings);
     await settle();
   }
 
@@ -257,17 +271,117 @@ class FakeDevice {
   }
 }
 
+type FlowListener = (args: Record<string, unknown>) => Promise<unknown>;
+interface AppTimer { callback: () => void; ms: number; repeat: boolean }
+
+/** The Homey runtime around the app: settings, action cards and timers the test fires with tick(). */
+export class AppEnv {
+  private readonly timers = new Map<number, AppTimer>();
+  private readonly real = new Set<NodeJS.Timeout>();
+  private readonly actions = new Map<string, FlowListener>();
+  private readonly settingListeners: Array<(key: string) => void> = [];
+  private nextTimer = 1;
+  private readonly settings: Record<string, unknown>;
+
+  constructor(settings: Record<string, unknown>) {
+    this.settings = settings;
+  }
+
+  readonly homey = {
+    settings: {
+      get: (key: string): unknown => this.settings[key],
+      on: (_event: 'set', listener: (key: string) => void): void => {
+        this.settingListeners.push(listener);
+      },
+    },
+    flow: {
+      getActionCard: (card: string) => ({
+        registerRunListener: (listener: FlowListener): void => {
+          this.actions.set(card, listener);
+        },
+      }),
+      getConditionCard: () => ({ registerRunListener: (): void => undefined }),
+    },
+    emit: (): void => undefined,
+    setTimeout: (callback: () => void, ms: number): number => {
+      // Short waits (a pulse) really pass; the others wait for tick()
+      if (ms < 1000) {
+        this.real.add(setTimeout(callback, ms));
+        return 0;
+      }
+      return this.add({ callback, ms, repeat: false });
+    },
+    setInterval: (callback: () => void, ms: number): number => this.add({ callback, ms, repeat: true }),
+    clearTimeout: (id: number): void => {
+      this.timers.delete(id);
+    },
+    clearInterval: (id: number): void => {
+      this.timers.delete(id);
+    },
+  };
+
+  private add(timer: AppTimer): number {
+    const id = this.nextTimer++;
+    this.timers.set(id, timer);
+    return id;
+  }
+
+  /** Fire the timers with a delay of exactly `ms`. */
+  tick(ms: number): void {
+    for (const [id, timer] of [...this.timers]) {
+      if (timer.ms === ms) {
+        if (!timer.repeat) this.timers.delete(id);
+        timer.callback();
+      }
+    }
+  }
+
+  stop(): void {
+    this.timers.clear();
+    this.real.forEach((timer) => clearTimeout(timer));
+  }
+
+  /** The user saves an app setting. */
+  setSetting(key: string, value: unknown): void {
+    this.settings[key] = value;
+    this.settingListeners.forEach((listener) => listener(key));
+  }
+
+  /** A flow runs an action card. */
+  async run(card: string, args: Record<string, unknown>): Promise<unknown> {
+    const listener = this.actions.get(card);
+    if (!listener) throw new Error(`No listener for ${card}`);
+    return listener(args);
+  }
+}
+
+let currentApp: AppEnv;
+
+class FakeApp {
+  readonly homey = currentApp.homey;
+
+  log() {
+    // quiet
+  }
+
+  error() {
+    // quiet
+  }
+}
+
 type Loader = (request: string, ...rest: unknown[]) => unknown;
 const internals = Module as unknown as { _load: Loader };
 const realLoad = internals._load;
 internals._load = (request, ...rest) => (
-  request === 'homey' ? { Device: FakeDevice } : realLoad.call(Module, request, ...rest)
+  request === 'homey' ? { Device: FakeDevice, App: FakeApp } : realLoad.call(Module, request, ...rest)
 );
 
 /** The driver device methods the tests call. */
 export interface DeviceUnderTest {
   /** Light only. */
   setBrightness?(percent: number): Promise<void>;
+  /** Push button only. */
+  pressButton?(button: number, durationMs: number): Promise<void>;
   onInit(): Promise<void>;
   onSettings(event: {
     oldSettings: Record<string, unknown>;
@@ -282,4 +396,23 @@ export function createDevice(driver: string, env: HomeyEnv): DeviceUnderTest {
   // eslint-disable-next-line global-require, import/no-dynamic-require, @typescript-eslint/no-var-requires
   const DeviceClass = require(`../../drivers/${driver}/device`) as new () => DeviceUnderTest;
   return new DeviceClass();
+}
+
+/** The parts of the app the tests use. */
+export interface AppUnderTest {
+  api: { isAuthenticated(): boolean };
+  pollDue: boolean;
+  onInit(): Promise<void>;
+  onUninit(): Promise<void>;
+  registerDevice(deviceId: string, resourceId: number, callback: (value: IhcValue) => void): void;
+  registerAirlinkDevice(deviceId: string, ihcId: number, callback: (signal: number) => void): void;
+  registerBatteryDevice(deviceId: string, sensorName: string, callback: (low: boolean) => void): void;
+}
+
+/** Create the app with `env` as its Homey runtime. */
+export function createApp(env: AppEnv): AppUnderTest {
+  currentApp = env;
+  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+  const AppClass = require('../../app') as new () => AppUnderTest;
+  return new AppClass();
 }

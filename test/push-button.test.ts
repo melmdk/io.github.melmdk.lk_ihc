@@ -114,3 +114,31 @@ test('the device is marked available before the press trigger fires', async () =
 
   assert.deepEqual(env.events.slice(0, 2), ['available', 'trigger: push_button_pressed']);
 });
+
+test('the "press button" card holds the chosen button for the chosen time', async () => {
+  const { env, device } = buttonDevice();
+  await device.onInit();
+  await device.pressButton!(2, 1500);
+  assert.deepEqual(env.holds, [[2002, 1500]]);
+  await assert.rejects(device.pressButton!(6, 200), /button 6/i);
+});
+
+test('the signal capability is added with the first reading', async () => {
+  const { env, device } = buttonDevice();
+  env.removedCapabilities.add('measure_ihc_signal');
+  await device.onInit();
+  assert.ok(env.removedCapabilities.has('measure_ihc_signal'), 'not before there is a reading');
+  env.signalCallback!(21);
+  await until(() => env.capabilityValues.has('measure_ihc_signal'), 2000, 'the signal');
+  assert.equal(env.removedCapabilities.has('measure_ihc_signal'), false);
+  assert.equal(env.capabilityValues.get('measure_ihc_signal'), 21);
+});
+
+test('the "reset battery" box is unticked after the settings are saved, not while they are', async () => {
+  const { env, device } = buttonDevice();
+  await device.onInit();
+  await device.onSettings({ oldSettings: {}, newSettings: { resetBattery: true }, changedKeys: ['resetBattery'] });
+  assert.equal(env.settingsWritten.length, 0, 'Homey refuses setSettings() while onSettings() runs');
+  env.elapse();
+  assert.deepEqual(env.settingsWritten, [{ resetBattery: false }]);
+});

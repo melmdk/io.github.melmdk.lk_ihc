@@ -8,6 +8,7 @@ export const ENDPOINTS = {
   CONTROLLER: '/ws/ControllerService',
   RESOURCE_INTERACTION: '/ws/ResourceInteractionService',
   CONFIGURATION: '/ws/ConfigurationService',
+  AIRLINK: '/ws/AirlinkManagementService',
 } as const;
 
 /**
@@ -25,7 +26,11 @@ export const NAMESPACES = {
  * Default configuration values
  */
 export const DEFAULTS = {
-  POLLING_INTERVAL: 30000, // 30 seconds fallback (primary detection via notifications)
+  POLLING_INTERVAL: 30000, // 30 seconds while notifications do not work, or a poll is due
+  POLLING_INTERVAL_NOTIFIED: 5 * 60 * 1000, // 5 minutes while they do, in case a change is lost
+  STATUS_CHECK_INTERVAL: 60 * 60 * 1000, // battery and signal, every hour
+  STATUS_CHECK_DELAY: 5000, // after a device registers, so that devices starting together share one check
+  SETTINGS_DELAY: 1000, // the settings page saves address, username and password one by one
   REQUEST_TIMEOUT: 30000, // 30 seconds
   NOTIFICATION_TIMEOUT: 10, // 10 seconds for long-polling (matches Python SDK)
   NOTIFICATION_MAX_ERRORS: 5, // failed long-polls in a row before reconnecting

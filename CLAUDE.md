@@ -118,6 +118,7 @@ The IHC Controller uses **SOAP over HTTP/HTTPS**:
 | ControllerService | `/ws/ControllerService` | Project download, state |
 | ResourceInteractionService | `/ws/ResourceInteractionService` | Read/write values, notifications |
 | ConfigurationService | `/ws/ConfigurationService` | System info, logs |
+| AirlinkManagementService | `/ws/AirlinkManagementService` | Signal and battery of wireless devices |
 
 **Key Operations:**
 - `authenticate(username, password, application)` - Login
@@ -164,7 +165,8 @@ The full mapping is in `lib/device-types.ts`.
 ### Polling & Notifications
 
 - **Preferred:** Event-driven via `waitForResourceValueChanges()` (long-polling, `lib/notification-loop.ts`)
-- **Fallback:** Periodic polling every 30 seconds
+- **Safety net:** Polling every 5 minutes, or every 30 seconds while notifications do not work. A poll is due at once after a new login, and a change reported during a read wins over its answer (`lib/value-changes.ts`)
+- Battery and signal of wireless devices every hour (`getDetectedDeviceList`), matched by the serial number in the project (`lib/airlink.ts`)
 - State sync on capability changes
 - Every login opens a new controller session, and subscriptions belong to the session: `IhcApi` re-subscribes the registered resources after every (re)authentication
 - A failed request re-authenticates silently; commands and connection checks wait for a login in progress (`IhcApi.ready()`) instead of treating it as a lost connection
@@ -185,6 +187,10 @@ The full mapping is in `lib/device-types.ts`.
 │   ├── notification-loop.ts  # Long-poll loop for runtime-value notifications
 │   ├── connection-check.ts   # Whether to reconnect (waits for logins in progress); readyWithin() for bounded waits
 │   ├── reconnect-scheduler.ts # One reconnect at a time, retried on an interval
+│   ├── value-changes.ts      # Changes reported while a read was under way
+│   ├── resource-hold.ts      # Press, wait and release (pulse, "Press button")
+│   ├── airlink.ts            # Serial numbers and signal of wireless devices
+│   ├── battery-status.ts     # Battery warnings in the log to devices
 │   ├── device-resources.ts   # Resource IDs of the registered devices
 │   ├── device-types.ts       # Product ID to device type mappings
 │   ├── product-images.ts     # Product ID to pairing image mappings

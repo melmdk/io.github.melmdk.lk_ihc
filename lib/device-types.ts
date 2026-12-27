@@ -6,7 +6,7 @@
  */
 
 export type DeviceClass = 'light' | 'switch' | 'binary_sensor' | 'sensor' | 'push_button';
-export type SensorType = 'contact' | 'motion' | 'smoke' | 'moisture' | 'light' | 'button';
+export type SensorType = 'contact' | 'motion' | 'smoke' | 'water' | 'generic' | 'button';
 export type MeasureType = 'temperature' | 'humidity' | 'luminance';
 
 export interface ProductMapping {
@@ -16,6 +16,8 @@ export interface ProductMapping {
   dimmable?: boolean;
   sensorType?: SensorType;
   measureType?: MeasureType;
+  /** The input is on while the sensor is at rest */
+  inverting?: boolean;
   name: string;
 }
 
@@ -30,6 +32,7 @@ export const PRODUCT_MAPPINGS: Record<string, ProductMapping> = {
     xpath: './/product_dataline[@product_identifier="_0x2109"]',
     node: 'dataline_input',
     sensorType: 'contact',
+    inverting: true,
     name: 'Magnet Contact',
   },
   _0x210e: {
@@ -57,14 +60,14 @@ export const PRODUCT_MAPPINGS: Record<string, ProductMapping> = {
     deviceClass: 'binary_sensor',
     xpath: './/product_dataline[@product_identifier="_0x210c"]',
     node: 'dataline_input',
-    sensorType: 'moisture',
+    sensorType: 'water',
     name: 'Leak Detector',
   },
   _0x2110: {
     deviceClass: 'binary_sensor',
     xpath: './/product_dataline[@product_identifier="_0x2110"]',
     node: 'dataline_input',
-    sensorType: 'light',
+    sensorType: 'generic',
     name: 'Light Detector',
   },
 

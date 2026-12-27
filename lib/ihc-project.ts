@@ -22,6 +22,7 @@ export interface DiscoveredDevice {
   dimmable?: boolean;
   sensorType?: string;
   measureType?: string;
+  inverting: boolean;
 }
 
 /**
@@ -166,6 +167,7 @@ export class IhcProjectParser {
               dimmable: mapping.dimmable,
               sensorType: mapping.sensorType,
               measureType: mapping.measureType,
+              inverting: mapping.inverting ?? false,
             });
           }
         }
@@ -244,10 +246,10 @@ export class IhcProjectParser {
    * Find resource nodes within a product
    */
   private findResourceNodes(product: any, nodeType: string): any[] {
-    // Handle indexed node types like "dataline_input[1]"
+    // Handle indexed node types like "dataline_input[1]" (XPath: counts from 1)
     const match = nodeType.match(/^(.+)\[(\d+)\]$/);
     const baseName = match ? match[1] : nodeType;
-    const index = match ? parseInt(match[2], 10) : null;
+    const index = match ? parseInt(match[2], 10) - 1 : null;
 
     const nodes = product[baseName];
     if (!nodes) {

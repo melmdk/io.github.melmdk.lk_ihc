@@ -9,6 +9,7 @@ import type {
 } from './ihc-types';
 import { httpTransport } from './ihc-transport';
 import type { IhcTransport } from './ihc-transport';
+import type { AirlinkReading } from './airlink';
 
 /**
  * Where IhcApi reports re-authentication (the app passes this.log/this.error)
@@ -26,6 +27,8 @@ export interface IhcApiOptions {
   transport?: IhcTransport;
   /** Logger for re-authentication events; silent by default. */
   logger?: IhcLogger;
+  /** Called when notifications were (re-)enabled: changes before that may have been missed. */
+  onSubscribed?: () => void;
 }
 
 const SILENT_LOGGER: IhcLogger = { log: () => undefined, error: () => undefined };
@@ -51,6 +54,7 @@ export class IhcApi {
   private loginPromise: Promise<boolean> | null = null;
   private readonly transport: IhcTransport;
   private readonly logger: IhcLogger;
+  private readonly onSubscribed: () => void;
   /** Resources to keep subscribed across sessions */
   private notificationResources = new Set<number>();
   /** Set when re-subscribing after a login failed; waitForChanges retries it */
@@ -61,6 +65,7 @@ export class IhcApi {
   constructor(options: IhcApiOptions = {}) {
     this.transport = options.transport ?? httpTransport;
     this.logger = options.logger ?? SILENT_LOGGER;
+    this.onSubscribed = options.onSubscribed ?? (() => undefined);
   }
 
   /**
@@ -161,7 +166,7 @@ export class IhcApi {
            || lowerXml.includes('not authenticated')
            || lowerXml.includes('login required')
            || lowerXml.includes('unauthorized')
-           || lowerXml.includes('fault')
+           || /<(?:[\w-]+:)?fault[\s>]/.test(lowerXml) // the element: names and data can contain "default"
            || lowerXml.includes('invalid session');
   }
 
@@ -330,6 +335,7 @@ export class IhcApi {
         throw new Error('controller did not confirm the subscription');
       }
       this.resubscribePending = false;
+      this.onSubscribed();
       this.logger.log(`Re-enabled notifications for ${resourceIds.length} resources`);
     } catch (error) {
       this.resubscribePending = true;
@@ -491,18 +497,6 @@ export class IhcApi {
   }
 
   /**
-   * Pulse a boolean resource (set true, wait, set false)
-   */
-  async pulseResource(resourceId: number, durationMs = 100): Promise<boolean> {
-    const success = await this.setResourceValue(resourceId, { type: 'boolean', value: true });
-    if (!success) return false;
-
-    // eslint-disable-next-line homey-app/global-timers -- lib code has no Homey instance; a short pulse delay that settles on its own
-    await new Promise((resolve) => setTimeout(resolve, durationMs));
-    return this.setResourceValue(resourceId, { type: 'boolean', value: false });
-  }
-
-  /**
    * Replace the set of resources re-enabled after every (re)authentication
    */
   setNotificationResources(resourceIds: number[]): void {
@@ -540,6 +534,7 @@ export class IhcApi {
       const hasResult = parsed?.enableRuntimeValueNotifications2 !== undefined;
       if (hasResult) {
         this.resubscribePending = false;
+        this.onSubscribed();
       }
       return hasResult;
     } catch {
@@ -652,6 +647,30 @@ export class IhcApi {
         swDate: info.swDate || '',
         uptime: info.uptime || '',
       };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Signal and battery of the wireless devices the controller has heard, by
+   * serial number. Null when it does not answer (or has no wireless gateway).
+   */
+  async getAirlinkReadings(): Promise<Map<number, AirlinkReading> | null> {
+    try {
+      const response = await this.authenticatedRequest(ENDPOINTS.AIRLINK, 'getDetectedDeviceList', this.buildSoapEnvelope(''));
+      const parsed = await this.parseSoapResponse(response);
+      if (parsed?.getDetectedDeviceList1 === undefined) return null;
+
+      const readings = new Map<number, AirlinkReading>();
+      for (const item of [parsed.getDetectedDeviceList1?.arrayItem ?? []].flat()) {
+        const serial = parseInt(item?.serialNumber, 10);
+        const signal = parseInt(item?.signalStrength, 10);
+        if (item?.detected === 'true' && !isNaN(serial) && !isNaN(signal)) {
+          readings.set(serial, { signal, lowBattery: item.batteryLevel === '0' });
+        }
+      }
+      return readings;
     } catch {
       return null;
     }
@@ -784,9 +803,9 @@ export class IhcApi {
     try {
       const response = await this.authenticatedRequest(ENDPOINTS.CONFIGURATION, 'getUserLog', body);
       const parsed = await this.parseSoapResponse(response);
-      const base64Data = parsed?.getUserLog4?.data;
-
-      if (!base64Data) return null;
+      if (parsed?.getUserLog4 === undefined) return null;
+      const base64Data = parsed.getUserLog4?.data;
+      if (typeof base64Data !== 'string') return ''; // An empty log
 
       // Decode base64 to UTF-8 string
       return Buffer.from(base64Data, 'base64').toString('utf-8');

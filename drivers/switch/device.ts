@@ -3,6 +3,7 @@
 import Homey from 'homey';
 import { readyWithin } from '../../lib/connection-check';
 import { DEFAULTS } from '../../lib/constants';
+import { showSignal } from '../../lib/airlink';
 import type { IhcDeviceData, IhcValue } from '../../lib/ihc-types';
 
 class SwitchDevice extends Homey.Device {
@@ -12,7 +13,8 @@ class SwitchDevice extends Homey.Device {
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
-    this.resourceId = data.resourceId || this.getSetting('resourceId') || 0;
+    // The setting first: the user can change it, while the data stays as it was at pairing
+    this.resourceId = this.getSetting('resourceId') || data.resourceId || 0;
     this.usePulse = this.getSetting('usePulse') ?? false;
 
     if (!this.resourceId) {
@@ -25,12 +27,20 @@ class SwitchDevice extends Homey.Device {
     // Register for ongoing updates
     const app = this.homey.app as any;
     app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
+    this.registerSignal();
 
     // Initial sync (batched with other concurrent device inits via DataLoader). Not awaited:
     // it waits for any login in progress, and a hanging controller must not hold device init.
     this.syncState().catch((error) => this.error('Failed to sync state:', error));
 
     this.log(`Switch device initialized: ${this.getName()} (resource: ${this.resourceId})`);
+  }
+
+  /** Show the signal strength, for a wireless device */
+  private registerSignal(): void {
+    (this.homey.app as any).registerAirlinkDevice(this.getData().id, this.resourceId, (signal: number) => {
+      showSignal(this, signal).catch((error) => this.error('Failed to show the signal:', error));
+    });
   }
 
   /**
@@ -67,7 +77,8 @@ class SwitchDevice extends Homey.Device {
 
     if (this.usePulse && value) {
       // Pulse mode: send pulse when turning on
-      success = await app.api.pulseResource(this.resourceId);
+      await app.holdResource(this.resourceId, 100);
+      success = true;
     } else {
       success = await app.api.setResourceValue(this.resourceId, {
         type: 'boolean',
@@ -103,6 +114,7 @@ class SwitchDevice extends Homey.Device {
       await this.setAvailable();
 
       if (value.type === 'boolean') {
+        this.lastOnState ??= value.value;
         await this.setCapabilityValue('onoff', value.value).catch(this.error);
       }
     } catch (error) {
@@ -133,6 +145,7 @@ class SwitchDevice extends Homey.Device {
       app.unregisterDevice(this.getData().id);
       this.resourceId = newResourceId;
       app.registerDevice(this.getData().id, this.resourceId, this.onBatchUpdate.bind(this));
+      this.registerSignal();
       // Not awaited: a hanging controller must not hold the save
       this.syncState().catch((error) => this.error('Failed to sync state:', error));
     }
@@ -145,6 +158,7 @@ class SwitchDevice extends Homey.Device {
   async onDeleted() {
     const app = this.homey.app as any;
     app.unregisterDevice(this.getData().id);
+    app.unregisterAirlinkDevice(this.getData().id);
     this.log(`Switch device deleted: ${this.getName()}`);
   }
 }

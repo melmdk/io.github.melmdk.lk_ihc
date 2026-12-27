@@ -23,7 +23,8 @@ Both systems use the same IHC Controller hardware and SOAP API.
 - **Batch Polling Fallback** - Reliable operation even if notifications fail
 - **Full Flow Support** - Triggers, conditions, and actions for all device types
 - **Session Management** - Automatic reconnection on session expiry
-- **Push Button Support** - Wireless push buttons as flow triggers
+- **Push Button Support** - Wireless push buttons as flow triggers, and pressed from flows
+- **Signal and Battery** - Signal strength of wireless devices, and low battery warnings
 
 ## Supported Devices
 
@@ -143,6 +144,7 @@ Resource IDs are typically displayed in hexadecimal (e.g., `0x1234`) but should 
 | Card | Device Type | Description |
 |------|-------------|-------------|
 | Set brightness | Light | Set dimmer level (0-100%) |
+| Press button | Push Button | Hold a button on the controller for 0.2-8 seconds (long press dims) |
 | Pulse resource | All | Send pulse to IHC resource |
 | Set resource value | All | Set IHC resource to specific value |
 
@@ -164,11 +166,12 @@ The app communicates with the IHC Controller via **SOAP 1.1 over HTTP/HTTPS**:
 | AuthenticationService | `/ws/AuthenticationService` | Login/logout |
 | ControllerService | `/ws/ControllerService` | Project download |
 | ResourceInteractionService | `/ws/ResourceInteractionService` | Read/write values, notifications |
+| AirlinkManagementService | `/ws/AirlinkManagementService` | Signal and battery of wireless devices |
 
 ### State Updates
 
 1. **Primary**: Long-polling via `waitForResourceValueChanges()` for real-time updates
-2. **Fallback**: Batch polling every 30 seconds if notifications fail
+2. **Safety net**: Batch polling every 5 minutes, and every 30 seconds while notifications do not work
 3. **Sync**: Full state sync on device startup and reconnection
 
 ## Development
@@ -237,7 +240,7 @@ npx homey app publish
 
 ### State Updates Delayed
 
-- The app prefers real-time notifications, but falls back to 30-second polling
+- The app uses real-time notifications, and polls every 30 seconds while they do not work
 - Check the Homey app logs for connection errors
 - Restart the app if notifications seem stuck
 

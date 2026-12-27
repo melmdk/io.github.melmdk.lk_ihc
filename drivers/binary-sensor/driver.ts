@@ -65,7 +65,7 @@ class BinarySensorDriver extends Homey.Driver {
         settings: {
           resourceId: device.ihcId,
           sensorType: device.sensorType || 'contact',
-          inverting: false,
+          inverting: device.inverting,
         },
         store: {
           group: device.group,

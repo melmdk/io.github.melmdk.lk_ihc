@@ -96,28 +96,3 @@ export interface IhcDeviceStore {
   ihcNote?: string;
   ihcPosition?: string;
 }
-
-/**
- * Light device settings
- */
-export interface LightSettings {
-  dimmable: boolean;
-  pollingInterval: number;
-}
-
-/**
- * Binary sensor device settings
- */
-export interface BinarySensorSettings {
-  sensorType: 'contact' | 'motion' | 'smoke' | 'water';
-  inverting: boolean;
-  pollingInterval: number;
-}
-
-/**
- * Sensor device settings
- */
-export interface SensorSettings {
-  sensorType: 'temperature' | 'humidity' | 'luminance';
-  pollingInterval: number;
-}

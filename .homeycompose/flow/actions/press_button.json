@@ -1,0 +1,48 @@
+{
+  "title": {
+    "en": "Press button",
+    "da": "Tryk på knap"
+  },
+  "titleFormatted": {
+    "en": "Press button [[button]] for [[seconds]] s",
+    "da": "Tryk på knap [[button]] i [[seconds]] s"
+  },
+  "hint": {
+    "en": "Presses the button on the IHC controller as if you did it. A short press switches, a long press dims. It also starts flows with \"Button pressed\" for the same button, and a press of more than 3 seconds can store a scene in IHC.",
+    "da": "Trykker på knappen i IHC-controlleren, som om du selv gjorde det. Et kort tryk tænder eller slukker, et langt tryk dæmper. Det starter også flows med \"Knap trykket\" for samme knap, og et tryk på over 3 sekunder kan gemme et scenarie i IHC."
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=push-button"
+    },
+    {
+      "type": "autocomplete",
+      "name": "button",
+      "title": {
+        "en": "Button",
+        "da": "Knap"
+      },
+      "placeholder": {
+        "en": "Select button...",
+        "da": "Vælg knap..."
+      }
+    },
+    {
+      "type": "range",
+      "name": "seconds",
+      "title": {
+        "en": "Seconds",
+        "da": "Sekunder"
+      },
+      "min": 0.2,
+      "max": 8,
+      "step": 0.1,
+      "value": 0.2,
+      "label": "s",
+      "labelMultiplier": 1,
+      "labelDecimals": 1
+    }
+  ]
+}

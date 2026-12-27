@@ -1,0 +1,17 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Signal",
+    "da": "Signal"
+  },
+  "desc": {
+    "en": "Wireless signal at the IHC controller. Higher is better.",
+    "da": "Trådløst signal ved IHC-controlleren. Højere er bedre."
+  },
+  "getable": true,
+  "setable": false,
+  "decimals": 0,
+  "insights": true,
+  "uiComponent": "sensor",
+  "icon": "/assets/icons/signal.svg"
+}

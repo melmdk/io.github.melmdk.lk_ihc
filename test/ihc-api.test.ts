@@ -82,3 +82,15 @@ test('a genuine empty long-poll answer is no changes', async () => {
   fake.answerNext('waitForResourceValueChanges', `<ns1:waitForResourceValueChanges2 ${NS1}></ns1:waitForResourceValueChanges2>`);
   assert.deepEqual(await api.waitForChanges(1), [], 'empty element');
 });
+
+test('a value that contains the word "default" is not taken for a SOAP fault', async () => {
+  const { fake, api } = await connectedApi({
+    resources: {
+      5: {
+        type: 'enum', definitionTypeID: 1, enumValueID: 2, enumName: 'Default',
+      },
+    },
+  });
+  assert.equal((await api.getResourceValues([5])).size, 1);
+  assert.equal(fake.count('authenticate'), 1, 'no second login');
+});

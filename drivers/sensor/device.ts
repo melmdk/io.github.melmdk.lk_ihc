@@ -19,7 +19,8 @@ class SensorDevice extends Homey.Device {
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
-    this.resourceId = data.resourceId || this.getSetting('resourceId') || 0;
+    // The setting first: the user can change it, while the data stays as it was at pairing
+    this.resourceId = this.getSetting('resourceId') || data.resourceId || 0;
     this.sensorType = this.getSetting('sensorType') || 'temperature';
 
     if (!this.resourceId) {

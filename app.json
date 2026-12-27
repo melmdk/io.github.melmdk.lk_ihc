@@ -400,6 +400,55 @@
     "actions": [
       {
         "title": {
+          "en": "Press button",
+          "da": "Tryk på knap"
+        },
+        "titleFormatted": {
+          "en": "Press button [[button]] for [[seconds]] s",
+          "da": "Tryk på knap [[button]] i [[seconds]] s"
+        },
+        "hint": {
+          "en": "Presses the button on the IHC controller as if you did it. A short press switches, a long press dims. It also starts flows with \"Button pressed\" for the same button, and a press of more than 3 seconds can store a scene in IHC.",
+          "da": "Trykker på knappen i IHC-controlleren, som om du selv gjorde det. Et kort tryk tænder eller slukker, et langt tryk dæmper. Det starter også flows med \"Knap trykket\" for samme knap, og et tryk på over 3 sekunder kan gemme et scenarie i IHC."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=push-button"
+          },
+          {
+            "type": "autocomplete",
+            "name": "button",
+            "title": {
+              "en": "Button",
+              "da": "Knap"
+            },
+            "placeholder": {
+              "en": "Select button...",
+              "da": "Vælg knap..."
+            }
+          },
+          {
+            "type": "range",
+            "name": "seconds",
+            "title": {
+              "en": "Seconds",
+              "da": "Sekunder"
+            },
+            "min": 0.2,
+            "max": 8,
+            "step": 0.1,
+            "value": 0.2,
+            "label": "s",
+            "labelMultiplier": 1,
+            "labelDecimals": 1
+          }
+        ],
+        "id": "press_button"
+      },
+      {
+        "title": {
           "en": "Pulse IHC resource"
         },
         "titleFormatted": {
@@ -613,27 +662,6 @@
               "value": false
             }
           ]
-        },
-        {
-          "type": "group",
-          "label": {
-            "en": "Polling"
-          },
-          "children": [
-            {
-              "id": "pollingInterval",
-              "type": "number",
-              "label": {
-                "en": "Polling interval (seconds)"
-              },
-              "hint": {
-                "en": "How often to sync state from controller"
-              },
-              "value": 30,
-              "min": 5,
-              "max": 300
-            }
-          ]
         }
       ],
       "id": "binary-sensor"
@@ -706,27 +734,6 @@
                 "en": "Enable if this light supports dimming"
               },
               "value": true
-            }
-          ]
-        },
-        {
-          "type": "group",
-          "label": {
-            "en": "Polling"
-          },
-          "children": [
-            {
-              "id": "pollingInterval",
-              "type": "number",
-              "label": {
-                "en": "Polling interval (seconds)"
-              },
-              "hint": {
-                "en": "How often to sync state from controller"
-              },
-              "value": 30,
-              "min": 5,
-              "max": 300
             }
           ]
         }
@@ -920,27 +927,6 @@
               ]
             }
           ]
-        },
-        {
-          "type": "group",
-          "label": {
-            "en": "Polling"
-          },
-          "children": [
-            {
-              "id": "pollingInterval",
-              "type": "number",
-              "label": {
-                "en": "Polling interval (seconds)"
-              },
-              "hint": {
-                "en": "How often to sync state from controller"
-              },
-              "value": 30,
-              "min": 5,
-              "max": 300
-            }
-          ]
         }
       ],
       "id": "sensor"
@@ -1005,27 +991,6 @@
                 "en": "Enable for momentary switches (sends pulse instead of toggle)"
               },
               "value": false
-            }
-          ]
-        },
-        {
-          "type": "group",
-          "label": {
-            "en": "Polling"
-          },
-          "children": [
-            {
-              "id": "pollingInterval",
-              "type": "number",
-              "label": {
-                "en": "Polling interval (seconds)"
-              },
-              "hint": {
-                "en": "How often to sync state from controller"
-              },
-              "value": 30,
-              "min": 5,
-              "max": 300
             }
           ]
         }
@@ -1105,6 +1070,23 @@
       "insights": false,
       "uiComponent": "sensor",
       "icon": "/assets/icons/button.svg"
+    },
+    "measure_ihc_signal": {
+      "type": "number",
+      "title": {
+        "en": "Signal",
+        "da": "Signal"
+      },
+      "desc": {
+        "en": "Wireless signal at the IHC controller. Higher is better.",
+        "da": "Trådløst signal ved IHC-controlleren. Højere er bedre."
+      },
+      "getable": true,
+      "setable": false,
+      "decimals": 0,
+      "insights": true,
+      "uiComponent": "sensor",
+      "icon": "/assets/icons/signal.svg"
     }
   }
 }

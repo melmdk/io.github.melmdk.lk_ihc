@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { parseStringPromise } from 'xml2js';
 import type { IhcTransport, IhcTransportRequest, IhcTransportResponse } from '../../lib/ihc-transport';
 import type { IhcValue, ResourceChange } from '../../lib/ihc-types';
@@ -96,6 +97,12 @@ function sameValue(a: IhcValue | undefined, b: IhcValue): boolean {
  */
 export class FakeIhc {
   readonly calls: FakeCall[] = [];
+  /** Wireless devices getDetectedDeviceList answers; null: the controller has no such service. */
+  airlink: Array<{ serial: number; signal: number; battery: number; detected?: boolean }> | null = null;
+  /** Project XML getIHCProject answers. */
+  project = '';
+  /** Text of the user log; null: reading it fails. */
+  userLog: string | null = '';
   private readonly username: string;
   private readonly password: string;
   private readonly faultStatus: number;
@@ -119,6 +126,11 @@ export class FakeIhc {
     for (const [id, value] of Object.entries(options.resources ?? {})) {
       this.values.set(Number(id), value);
     }
+  }
+
+  /** Current value of a resource. */
+  value(resourceId: number): IhcValue | undefined {
+    return this.values.get(resourceId);
   }
 
   /** Number of requests seen for a SOAP action. */
@@ -264,6 +276,19 @@ export class FakeIhc {
         return this.ok(`<ns1:getSystemInfo1 ${NS}><ns1:uptime>123456</ns1:uptime><ns1:serialNumber>FAKE0001</ns1:serialNumber>`
           + '<ns1:brand>LK</ns1:brand><ns1:version>3.3.8</ns1:version><ns1:hwRevision>6</ns1:hwRevision>'
           + '<ns1:swDate>2020-01-01T00:00:00Z</ns1:swDate></ns1:getSystemInfo1>');
+      case 'getUserLog':
+        if (this.userLog === null) return this.fault('Log not available');
+        return this.ok(`<ns1:getUserLog4 ${NS}><ns1:data>${Buffer.from(this.userLog || '\n').toString('base64')}</ns1:data></ns1:getUserLog4>`);
+      case 'getIHCProject':
+        if (!this.project) return this.ok(`<ns1:getIHCProject1 ${NS}><ns1:data>bm90IGd6aXA=</ns1:data></ns1:getIHCProject1>`);
+        return this.ok(`<ns1:getIHCProject1 ${NS}><ns1:data>${gzipSync(Buffer.from(this.project, 'latin1')).toString('base64')}</ns1:data></ns1:getIHCProject1>`);
+      case 'getDetectedDeviceList': {
+        if (!this.airlink) return this.fault('Unsupported action');
+        const items = this.airlink.map((device) => `<ns1:arrayItem xsi:type="ns1:WSRFDevice"><ns1:batteryLevel>${device.battery}</ns1:batteryLevel>`
+          + `<ns1:signalStrength>${device.signal}</ns1:signalStrength><ns1:deviceType>2056</ns1:deviceType>`
+          + `<ns1:serialNumber>${device.serial}</ns1:serialNumber><ns1:version>1</ns1:version><ns1:detected>${device.detected ?? true}</ns1:detected></ns1:arrayItem>`);
+        return this.ok(`<ns1:getDetectedDeviceList1 ${NS}>${items.join('\n')}</ns1:getDetectedDeviceList1>`);
+      }
       default:
         return this.fault(`Unsupported action ${action}`);
     }

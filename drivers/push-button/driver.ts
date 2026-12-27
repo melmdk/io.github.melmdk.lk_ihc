@@ -36,21 +36,34 @@ class PushButtonDriver extends Homey.Driver {
         return args.button?.id === state.button;
       });
 
-      // Autocomplete: show buttons 1-N based on device's button count
-      card.registerArgumentAutocompleteListener('button', async (query, args) => {
-        const buttonCount = args.device?.getSetting('buttonCount') || 4;
-        const buttons = [];
-        for (let i = 1; i <= buttonCount; i++) {
-          buttons.push({
-            id: i,
-            name: `Button ${i}`,
-          });
-        }
-        return buttons.filter((b) => b.name.toLowerCase().includes(query.toLowerCase()));
-      });
+      this.registerButtonChoice(card);
     }
 
+    const pressCard = this.homey.flow.getActionCard('press_button');
+    pressCard.registerRunListener(async (args) => {
+      await args.device.pressButton(args.button.id, Math.round(args.seconds * 1000));
+      return true;
+    });
+    this.registerButtonChoice(pressCard);
+
     this.log('Push button driver initialized');
+  }
+
+  /**
+   * Autocomplete: buttons 1-N based on the device's button count
+   */
+  private registerButtonChoice(card: Homey.FlowCard): void {
+    card.registerArgumentAutocompleteListener('button', async (query, args) => {
+      const buttonCount = args.device?.getSetting('buttonCount') || 4;
+      const buttons = [];
+      for (let i = 1; i <= buttonCount; i++) {
+        buttons.push({
+          id: i,
+          name: `Button ${i}`,
+        });
+      }
+      return buttons.filter((b) => b.name.toLowerCase().includes(query.toLowerCase()));
+    });
   }
 
   async onPair(session: PairSession) {

@@ -2,6 +2,7 @@
 
 import Homey from 'homey';
 import type { IhcValue } from '../../lib/ihc-types';
+import { showSignal } from '../../lib/airlink';
 
 interface ButtonInfo {
   ihcId: number;
@@ -72,11 +73,26 @@ class PushButtonDevice extends Homey.Device {
     const ihcName = store.ihcName || this.getName();
     app.registerBatteryDevice(data.id, ihcName, this.onBatteryUpdate.bind(this));
 
+    app.registerAirlinkDevice(data.id, data.productId, (signal: number) => {
+      showSignal(this, signal).catch((error) => this.error('Failed to show the signal:', error));
+    });
+
     // Initial sync (batched with other concurrent device inits via DataLoader). Not awaited:
     // it waits for any login in progress, and a hanging controller must not hold device init.
     this.syncState().catch((error) => this.error('Failed to sync state:', error));
 
     this.log(`Push button initialized: ${this.getName()} (${this.buttonCount} buttons)`);
+  }
+
+  /**
+   * Press a button on the controller, as if somebody held it for that long (flow card)
+   */
+  async pressButton(buttonNumber: number, durationMs: number): Promise<void> {
+    const button = this.buttons[buttonNumber - 1];
+    if (!button) {
+      throw new Error(`This device has no button ${buttonNumber}`);
+    }
+    await (this.homey.app as any).holdResource(button.ihcId, durationMs);
   }
 
   /**
@@ -280,8 +296,10 @@ class PushButtonDevice extends Homey.Device {
       await this.setCapabilityValue('alarm_battery', false).catch(this.error);
       this.log(`Battery warning cleared for ${this.getName()}`);
 
-      // Reset the checkbox back to unchecked
-      await this.setSettings({ resetBattery: false }).catch(this.error);
+      // Untick the box once the settings are saved: Homey refuses setSettings() while this runs
+      this.homey.setTimeout(() => {
+        this.setSettings({ resetBattery: false }).catch((error) => this.error('Failed to untick the battery reset:', error));
+      }, 0);
     }
   }
 
@@ -302,6 +320,7 @@ class PushButtonDevice extends Homey.Device {
 
     // Unregister battery monitoring
     app.unregisterBatteryDevice(data.id);
+    app.unregisterAirlinkDevice(data.id);
 
     this.log(`Push button deleted: ${this.getName()}`);
   }

@@ -40,6 +40,8 @@ export class NotificationLoop {
   private generation = 0;
   /** Generation of the running loop, or null when stopped */
   private activeGeneration: number | null = null;
+  /** The last long-poll of the current loop was answered */
+  private healthy = false;
   /** The last long-poll any generation started */
   private lastPoll: Promise<unknown> = Promise.resolve();
   private readonly maxErrors: number;
@@ -58,6 +60,13 @@ export class NotificationLoop {
   }
 
   /**
+   * True while changes arrive through the loop: it runs and its last long-poll was answered
+   */
+  isHealthy(): boolean {
+    return this.isRunning() && this.healthy;
+  }
+
+  /**
    * Enable notifications and start polling in a new generation.
    * A loop that is still running is superseded.
    */
@@ -65,6 +74,7 @@ export class NotificationLoop {
     this.generation += 1;
     const generation = this.generation;
     this.activeGeneration = generation;
+    this.healthy = false;
     this.options.log('Starting notification loop for real-time updates');
     this.run(generation).catch((error) => this.options.error('Notification loop crashed:', error));
   }
@@ -123,6 +133,7 @@ export class NotificationLoop {
       // Stopped or superseded while waiting: exit without dispatching
       if (!this.isCurrent(generation)) break;
 
+      this.healthy = changes !== null;
       if (changes === null) {
         // null indicates an error occurred
         consecutiveErrors++;

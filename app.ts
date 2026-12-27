@@ -6,11 +6,17 @@ import { NotificationLoop } from './lib/notification-loop';
 import { ensureConnected } from './lib/connection-check';
 import { ReconnectScheduler } from './lib/reconnect-scheduler';
 import { removeDevice, resourceIdsOf } from './lib/device-resources';
+import { ValueChanges } from './lib/value-changes';
+import { ResourceHolds } from './lib/resource-hold';
+import { parseAirlinkSerials } from './lib/airlink';
+import { lowBatteryDevices } from './lib/battery-status';
+import { IhcProjectParser } from './lib/ihc-project';
 import type { IhcConfig, IhcValue, ResourceChange } from './lib/ihc-types';
 import { DEFAULTS } from './lib/constants';
 
 type DeviceUpdateCallback = (value: IhcValue) => void;
 type BatteryUpdateCallback = (lowBattery: boolean) => void;
+type SignalUpdateCallback = (signal: number) => void;
 
 interface RegisteredDevice {
   resourceId: number;
@@ -26,6 +32,13 @@ interface ValueWaiter {
 interface RegisteredBatteryDevice {
   sensorName: string;  // Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
   callback: BatteryUpdateCallback;
+  /** What the device was last told; undefined until the first check */
+  low?: boolean;
+}
+
+interface RegisteredAirlinkDevice {
+  ihcId: number;  // Product or resource ID in the IHC project
+  callback: SignalUpdateCallback;
 }
 
 class IhcApp extends Homey.App {
@@ -37,10 +50,21 @@ class IhcApp extends Homey.App {
   private notificationsEnabled = false;
   private registeredDevices = new Map<string, RegisteredDevice>();
   private registeredBatteryDevices = new Map<string, RegisteredBatteryDevice>();
-  private batchPollInterval = DEFAULTS.POLLING_INTERVAL;
-  private batteryCheckTimer: NodeJS.Timeout | null = null;
-  private batteryCheckInterval = 60 * 60 * 1000; // Check every hour
-  private lowBatterySensorNames = new Set<string>();
+  private registeredAirlinkDevices = new Map<string, RegisteredAirlinkDevice>();
+  /** Serial numbers of the wireless products, by product and resource ID; empty until needed */
+  private airlinkSerials = new Map<number, number>();
+  /** IDs looked up in the project that is in airlinkSerials (wired ones have no serial number) */
+  private airlinkIdsLookedUp = new Set<number>();
+  /** The controller has answered the list of wireless devices */
+  private airlinkAnswers = false;
+  private statusCheckTimer: NodeJS.Timeout | null = null;
+  private statusCheckSoon: NodeJS.Timeout | null = null;
+  private settingsTimer: NodeJS.Timeout | null = null;
+  private readonly changes = new ValueChanges();
+  private holds!: ResourceHolds;
+  /** Changes may have been missed: poll at the next tick even while notifications work */
+  private pollDue = true;
+  private lastPollAt = 0;
   private healthCheckInterval = 5 * 60 * 1000; // Check connection every 5 minutes
   private currentConfig: IhcConfig | null = null;
   private consecutivePollErrors = 0;
@@ -48,7 +72,18 @@ class IhcApp extends Homey.App {
   private batchRequestScheduled = false;
 
   async onInit() {
-    this.api = new IhcApi({ logger: { log: this.log.bind(this), error: this.error.bind(this) } });
+    this.api = new IhcApi({
+      logger: { log: this.log.bind(this), error: this.error.bind(this) },
+      onSubscribed: () => {
+        this.pollDue = true;
+      },
+    });
+    this.holds = new ResourceHolds({
+      write: (resourceId, on) => this.api.setResourceValue(resourceId, { type: 'boolean', value: on }),
+      sleep: (ms) => new Promise((resolve) => {
+        this.homey.setTimeout(resolve, ms);
+      }),
+    });
     this.notificationLoop = new NotificationLoop({
       waitForChanges: () => this.api.waitForChanges(),
       dispatch: (changes) => this.dispatchChangesToDevices(changes),
@@ -71,21 +106,56 @@ class IhcApp extends Homey.App {
     this.registerFlowActions();
     this.registerFlowConditions();
 
+    this.homey.settings.on('set', (key: string) => this.onSettingChanged(key));
+
     // Auto-connect using saved credentials
     await this.autoConnect();
+  }
+
+  /**
+   * Reconnect when the user saves another address or login
+   */
+  private onSettingChanged(key: string): void {
+    if (!['controllerUrl', 'username', 'password'].includes(key)) {
+      return;
+    }
+    if (this.settingsTimer) {
+      this.homey.clearTimeout(this.settingsTimer);
+    }
+    this.settingsTimer = this.homey.setTimeout(() => {
+      this.settingsTimer = null;
+      const config = this.savedConfig();
+      const current = this.currentConfig;
+      if (!config || (config.url === current?.url && config.username === current.username && config.password === current.password)) {
+        return;
+      }
+      this.log('Connection settings changed, reconnecting');
+      this.currentConfig = config;
+      // Another controller can have another project
+      this.airlinkSerials.clear();
+      this.airlinkIdsLookedUp.clear();
+      this.stopReconnect();
+      this.triggerReconnect();
+    }, DEFAULTS.SETTINGS_DELAY);
+  }
+
+  /**
+   * The saved address and login, or null when incomplete
+   */
+  private savedConfig(): IhcConfig | null {
+    const url = this.homey.settings.get('controllerUrl');
+    const username = this.homey.settings.get('username');
+    const password = this.homey.settings.get('password');
+    return url && username && password ? { url, username, password } : null;
   }
 
   /**
    * Auto-connect using saved credentials from app settings
    */
   private async autoConnect(): Promise<void> {
-    const controllerUrl = this.homey.settings.get('controllerUrl');
-    const username = this.homey.settings.get('username');
-    const password = this.homey.settings.get('password');
-
-    if (controllerUrl && username && password) {
+    const config = this.savedConfig();
+    if (config) {
       this.log('Auto-connecting with saved credentials...');
-      const config: IhcConfig = { url: controllerUrl, username, password };
       this.currentConfig = config;
       const success = await this.connect(config);
       if (success) {
@@ -170,10 +240,14 @@ class IhcApp extends Homey.App {
     this.pendingValueRequests.clear();
 
     const resourceIds = [...pending.keys()];
+    const mark = this.changes.mark();
     try {
       const values = await this.api.getResourceValues(resourceIds);
       for (const [resourceId, waiters] of pending) {
-        const value = values.get(resourceId) || null;
+        const value = this.changes.since(mark, resourceId) ?? values.get(resourceId) ?? null;
+        if (value === null) {
+          this.pollDue = true;
+        }
         for (const waiter of waiters) {
           waiter.resolve(value);
         }
@@ -210,118 +284,116 @@ class IhcApp extends Homey.App {
    * Register a device for battery updates
    * @param deviceId - Unique device identifier
    * @param sensorName - Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
-   * @param callback - Callback to receive battery status updates
+   * @param callback - Told the battery status at the first check and when it changes
    */
   registerBatteryDevice(deviceId: string, sensorName: string, callback: BatteryUpdateCallback): void {
     this.registeredBatteryDevices.set(deviceId, { sensorName, callback });
-    this.log(`Registered battery device ${deviceId} (sensor: "${sensorName}")`);
-
-    // Start battery checking if not running
-    if (!this.batteryCheckTimer && this.registeredBatteryDevices.size > 0) {
-      this.startBatteryChecking();
-    }
-
-    // Notify with current known status
-    if (this.lowBatterySensorNames.has(sensorName)) {
-      callback(true);
-    }
+    this.scheduleStatusCheck();
   }
 
-  /**
-   * Unregister a device from battery updates
-   */
   unregisterBatteryDevice(deviceId: string): void {
     this.registeredBatteryDevices.delete(deviceId);
-    this.log(`Unregistered battery device ${deviceId}`);
-
-    if (this.registeredBatteryDevices.size === 0) {
-      this.stopBatteryChecking();
-    }
   }
 
   /**
-   * Start periodic battery status checking
+   * Register a device for its wireless signal. Every light, switch and push button
+   * registers; `callback` is only called for the wireless ones.
+   * @param ihcId - ID of the product, or of a resource in it, in the IHC project
    */
-  private startBatteryChecking(): void {
-    this.stopBatteryChecking();
+  registerAirlinkDevice(deviceId: string, ihcId: number, callback: SignalUpdateCallback): void {
+    this.registeredAirlinkDevices.set(deviceId, { ihcId, callback });
+    this.scheduleStatusCheck();
+  }
 
-    if (this.registeredBatteryDevices.size === 0) {
-      return;
-    }
-
-    this.log('Starting battery status checking');
-
-    this.batteryCheckTimer = this.homey.setInterval(async () => {
-      await this.checkBatteryStatus();
-    }, this.batteryCheckInterval);
-
-    // Do immediate check
-    this.checkBatteryStatus().catch(this.error.bind(this));
+  unregisterAirlinkDevice(deviceId: string): void {
+    this.registeredAirlinkDevices.delete(deviceId);
   }
 
   /**
-   * Stop battery status checking
+   * Check battery and signal soon, and from then on every hour
    */
-  private stopBatteryChecking(): void {
-    if (this.batteryCheckTimer) {
-      this.homey.clearInterval(this.batteryCheckTimer);
-      this.batteryCheckTimer = null;
+  private scheduleStatusCheck(): void {
+    if (!this.statusCheckTimer) {
+      this.statusCheckTimer = this.homey.setInterval(() => this.runStatusCheck(), DEFAULTS.STATUS_CHECK_INTERVAL);
+    }
+    if (!this.statusCheckSoon) {
+      this.statusCheckSoon = this.homey.setTimeout(() => {
+        this.statusCheckSoon = null;
+        this.runStatusCheck();
+      }, DEFAULTS.STATUS_CHECK_DELAY);
     }
   }
 
+  private runStatusCheck(): void {
+    this.checkDeviceStatus().catch((error) => this.error('Failed to check battery and signal:', error));
+  }
+
   /**
-   * Check battery status from controller log
+   * Read signal and battery of the wireless devices, and the battery warnings in the controller's log
    */
-  private async checkBatteryStatus(): Promise<void> {
+  private async checkDeviceStatus(): Promise<void> {
     // Waits for a login in progress instead of skipping the check during a re-auth
-    if (this.registeredBatteryDevices.size === 0 || !(await this.api.ready())) {
+    if (this.registeredBatteryDevices.size + this.registeredAirlinkDevices.size === 0 || !(await this.api.ready())) {
       return;
     }
 
-    try {
-      const logText = await this.api.getUserLog();
-      if (!logText) {
-        return;
-      }
-
-      const newLowBatterySensors = new Set(this.api.parseBatteryWarnings(logText));
-
-      // Notify devices of battery status changes
-      for (const [deviceId, device] of this.registeredBatteryDevices) {
-        // Check if sensor name matches any low battery entry (partial match)
-        const isLow = this.matchesBatteryWarning(device.sensorName, newLowBatterySensors);
-        const wasLow = this.matchesBatteryWarning(device.sensorName, this.lowBatterySensorNames);
-
-        if (wasLow !== isLow) {
-          try {
-            device.callback(isLow);
-            this.log(`Battery status changed for device ${deviceId}: ${isLow ? 'LOW' : 'OK'}`);
-          } catch (error) {
-            this.error(`Error updating battery status for device ${deviceId}:`, error);
-          }
+    const lowDevices = new Set<string>();
+    const readings = this.registeredAirlinkDevices.size > 0 ? await this.api.getAirlinkReadings() : null;
+    if (readings) {
+      this.airlinkAnswers = true;
+      await this.lookUpAirlinkSerials().catch((error) => this.error('Failed to find the wireless devices in the IHC project:', error));
+      for (const [deviceId, device] of this.registeredAirlinkDevices) {
+        const reading = readings.get(this.airlinkSerials.get(device.ihcId) ?? 0);
+        if (reading) {
+          device.callback(reading.signal);
+          if (reading.lowBattery) lowDevices.add(deviceId);
         }
       }
+    }
 
-      this.lowBatterySensorNames = newLowBatterySensors;
-    } catch (error) {
-      this.error('Failed to check battery status:', error);
+    if (this.registeredBatteryDevices.size === 0) {
+      return;
+    }
+    const logText = await this.api.getUserLog();
+    // A warning in one of them is enough; "fine" takes both, or the log alone without a wireless service
+    const complete = logText !== null && (readings !== null || !this.airlinkAnswers);
+    const names = new Map([...this.registeredBatteryDevices].map(([deviceId, device]) => [deviceId, device.sensorName]));
+    lowBatteryDevices(names, this.api.parseBatteryWarnings(logText ?? '')).forEach((deviceId) => lowDevices.add(deviceId));
+
+    for (const [deviceId, device] of this.registeredBatteryDevices) {
+      const low = lowDevices.has(deviceId);
+      // Told once, so that a warning the user has reset does not come back every hour
+      if (device.low !== low && (low || complete)) {
+        device.low = low;
+        device.callback(low);
+      }
     }
   }
 
   /**
-   * Check if a sensor name matches any low battery warning
-   * Uses partial matching to handle format variations
+   * Find the serial numbers in the IHC project. It is downloaded once, and again when a new device is added.
    */
-  private matchesBatteryWarning(sensorName: string, warnings: Set<string>): boolean {
-    const normalizedName = sensorName.toLowerCase();
-    for (const warning of warnings) {
-      const normalizedWarning = warning.toLowerCase();
-      // Check if either contains the other (handles name variations)
-      if (normalizedWarning.includes(normalizedName) || normalizedName.includes(normalizedWarning)) {
-        return true;
-      }
+  private async lookUpAirlinkSerials(): Promise<void> {
+    const ids = [...this.registeredAirlinkDevices.values()].map((device) => device.ihcId);
+    if (ids.every((id) => this.airlinkIdsLookedUp.has(id))) {
+      return;
     }
-    return false;
+    const project = await new IhcProjectParser(this.api).downloadProject();
+    if (project) {
+      this.airlinkSerials = parseAirlinkSerials(project);
+      this.airlinkIdsLookedUp = new Set(ids);
+    }
+  }
+
+  /**
+   * Hold a boolean resource on for a while, then release it
+   */
+  async holdResource(resourceId: number, durationMs: number): Promise<void> {
+    // Waits for an in-flight re-authentication instead of failing fast
+    if (!(await this.api.ready())) {
+      throw new Error('Not connected to IHC controller');
+    }
+    await this.holds.hold(resourceId, durationMs);
   }
 
   /**
@@ -388,6 +460,7 @@ class IhcApp extends Homey.App {
    * Dispatch resource changes to registered devices
    */
   private dispatchChangesToDevices(changes: ResourceChange[]): void {
+    this.changes.record(changes);
     for (const change of changes) {
       for (const [deviceId, device] of this.registeredDevices) {
         if (device.resourceId === change.resourceId) {
@@ -423,9 +496,14 @@ class IhcApp extends Homey.App {
 
     this.log(`Starting batch polling for ${this.registeredDevices.size} devices`);
 
+    this.pollDue = true;
     this.batchPollTimer = this.homey.setInterval(async () => {
-      await this.doBatchPoll();
-    }, this.batchPollInterval);
+      const resting = this.notificationLoop.isHealthy() && !this.pollDue
+        && Date.now() - this.lastPollAt < DEFAULTS.POLLING_INTERVAL_NOTIFIED;
+      if (!resting) {
+        await this.doBatchPoll();
+      }
+    }, DEFAULTS.POLLING_INTERVAL);
 
     // Do immediate poll
     this.doBatchPoll().catch(this.error.bind(this));
@@ -462,6 +540,9 @@ class IhcApp extends Homey.App {
 
     // Collect all resource IDs
     const resourceIds = resourceIdsOf(this.registeredDevices);
+    const mark = this.changes.mark();
+    // Cleared before the request: a login while it runs makes the next poll due again
+    this.pollDue = false;
 
     try {
       // Fetch all values in one request
@@ -470,6 +551,7 @@ class IhcApp extends Homey.App {
       // Check if we got any values back
       if (values.size === 0 && resourceIds.length > 0) {
         this.consecutivePollErrors++;
+        this.pollDue = true;
         this.log(`Batch poll returned no values (${this.consecutivePollErrors}/3)`);
 
         if (this.consecutivePollErrors >= 3) {
@@ -481,11 +563,13 @@ class IhcApp extends Homey.App {
 
       // Reset error counter on success
       this.consecutivePollErrors = 0;
+      this.lastPollAt = Date.now();
 
       // Dispatch to devices
       for (const [deviceId, device] of this.registeredDevices) {
         const value = values.get(device.resourceId);
-        if (value) {
+        // A change reported since the request is newer than this answer, and the device has it already
+        if (value && !this.changes.since(mark, device.resourceId)) {
           try {
             device.callback(value);
           } catch (error) {
@@ -495,6 +579,7 @@ class IhcApp extends Homey.App {
       }
     } catch (error) {
       this.consecutivePollErrors++;
+      this.pollDue = true;
       this.error(`Batch poll failed (${this.consecutivePollErrors}/3):`, error);
 
       if (this.consecutivePollErrors >= 3) {
@@ -518,15 +603,8 @@ class IhcApp extends Homey.App {
     // Pulse resource action
     const pulseResourceAction = this.homey.flow.getActionCard('pulse_resource');
     pulseResourceAction.registerRunListener(async (args) => {
-      const resourceId = args.resourceId;
-      const duration = args.duration;
-
-      // Waits for an in-flight re-authentication instead of failing fast
-      if (!(await this.api.ready())) {
-        throw new Error('Not connected to IHC controller');
-      }
-
-      return this.api.pulseResource(resourceId, duration);
+      await this.holdResource(args.resourceId, args.duration);
+      return true;
     });
 
     // Set resource value action
@@ -540,7 +618,19 @@ class IhcApp extends Homey.App {
         throw new Error('Not connected to IHC controller');
       }
 
-      return this.api.setResourceValue(resourceId, { type: 'integer', value });
+      // The controller takes a value of the resource's own type only
+      const current = await this.api.getResourceValue(resourceId);
+      if (!current) {
+        throw new Error(`IHC resource ${resourceId} could not be read`);
+      }
+      if (current.type === 'enum') {
+        throw new Error(`IHC resource ${resourceId} is a list of choices and cannot be set to a number`);
+      }
+      const typed: IhcValue = current.type === 'boolean' ? { type: 'boolean', value: value !== 0 } : { type: current.type, value };
+      if (!(await this.api.setResourceValue(resourceId, typed))) {
+        throw new Error(`The IHC controller did not accept the value for resource ${resourceId}`);
+      }
+      return true;
     });
 
     this.log('Flow actions registered');
@@ -619,9 +709,8 @@ class IhcApp extends Homey.App {
           this.startNotificationLoop().catch((error) => this.error('Failed to start the notification loop:', error));
         }
 
-        // Start battery checking if we have battery devices
-        if (this.registeredBatteryDevices.size > 0 && !this.batteryCheckTimer) {
-          this.startBatteryChecking();
+        if (this.registeredBatteryDevices.size + this.registeredAirlinkDevices.size > 0) {
+          this.scheduleStatusCheck();
         }
 
         // Re-enable notifications after all devices have finished registering
@@ -715,8 +804,11 @@ class IhcApp extends Homey.App {
     this.stopReconnect();
     this.stopBatchPolling();
     this.stopNotificationLoop();
-    this.stopBatteryChecking();
     this.stopHealthCheck();
+    this.homey.clearInterval(this.statusCheckTimer);
+    this.homey.clearTimeout(this.statusCheckSoon);
+    this.homey.clearTimeout(this.settingsTimer);
+    await this.holds.releaseAll();
   }
 }
 

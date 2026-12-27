@@ -6,6 +6,6 @@
     "allowJs": false,
     "types": ["node"]
   },
-  "include": ["lib/**/*.ts", "drivers/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
+  "include": ["app.ts", "lib/**/*.ts", "drivers/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", ".test-build", ".homeybuild"]
 }

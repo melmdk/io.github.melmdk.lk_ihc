@@ -16,6 +16,14 @@ const CAPABILITY_MAP: Record<SensorType, string> = {
   button: 'alarm_generic', // Push buttons use generic alarm
 };
 
+/** Types the project discovery stored under another name in versions up to 0.9.7 */
+const TYPE_ALIASES: Record<string, SensorType> = { moisture: 'water', light: 'generic' };
+
+function sensorTypeOf(setting: string | undefined): SensorType {
+  if (!setting) return 'contact';
+  return TYPE_ALIASES[setting] ?? (setting as SensorType);
+}
+
 class BinarySensorDevice extends Homey.Device {
   private resourceId = 0;
   private sensorType: SensorType = 'contact';
@@ -24,8 +32,9 @@ class BinarySensorDevice extends Homey.Device {
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
-    this.resourceId = data.resourceId || this.getSetting('resourceId') || 0;
-    this.sensorType = this.getSetting('sensorType') || 'contact';
+    // The setting first: the user can change it, while the data stays as it was at pairing
+    this.resourceId = this.getSetting('resourceId') || data.resourceId || 0;
+    this.sensorType = sensorTypeOf(this.getSetting('sensorType'));
     this.inverting = this.getSetting('inverting') ?? false;
 
     if (!this.resourceId) {
@@ -80,8 +89,8 @@ class BinarySensorDevice extends Homey.Device {
     const targetCapability = CAPABILITY_MAP[this.sensorType];
 
     // Remove other alarm capabilities
-    for (const [type, capability] of Object.entries(CAPABILITY_MAP)) {
-      if (type !== this.sensorType && this.hasCapability(capability)) {
+    for (const capability of new Set(Object.values(CAPABILITY_MAP))) {
+      if (capability !== targetCapability && this.hasCapability(capability)) {
         await this.removeCapability(capability).catch(() => {});
       }
     }
@@ -120,6 +129,7 @@ class BinarySensorDevice extends Homey.Device {
           state = !state;
         }
 
+        this.lastState ??= state;
         const capability = CAPABILITY_MAP[this.sensorType];
         await this.setCapabilityValue(capability, state).catch(this.error);
       }
@@ -156,7 +166,7 @@ class BinarySensorDevice extends Homey.Device {
     }
 
     if (changedKeys.includes('sensorType')) {
-      this.sensorType = newSettings.sensorType as SensorType;
+      this.sensorType = sensorTypeOf(newSettings.sensorType as string);
       await this.setupCapability();
       // Not awaited: a hanging controller must not hold the save
       this.syncState().catch((error) => this.error('Failed to sync state:', error));

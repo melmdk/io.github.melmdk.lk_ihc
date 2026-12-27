@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Flow card "Press button" for push buttons: presses the chosen button on the IHC controller for 0.2 to 8 seconds, so a flow can dim up or down. The button is released again even if the controller does not answer the first time.
+- Signal strength for wireless lights, relays and push buttons, read from the controller every hour
+- Low battery is also read from the controller's list of wireless devices, not only from its log
+
+### Fixed
+- A new address, username or password in the settings is used at once. The app kept the old login until it was restarted.
+- An older poll answer no longer replaces a change that arrived while the poll was under way
+- "Set IHC resource value" works for on/off and decimal resources, and it and "Pulse IHC resource" now fail in the flow when the controller does not take the value
+- PIR sensors (`_0x210e`) are added with their motion input. The second input was used. For sensors already added, change the resource ID in the device settings.
+- A resource ID changed in the device settings is kept when the app restarts
+- Magnet contacts (`_0x2109`) are added with "Invert value" on, as they are on while closed. Contacts already added keep their setting.
+- The "Reset battery warning" box is unticked after use, so it can be used again
+- Leak and light detectors found in the project show their alarm
+- Generic binary sensors no longer lose and regain their alarm at every start
+- The first change of a switch or binary sensor after the app starts fires its flow trigger
+- A low battery warning from before a restart is cleared when the battery is fine again, and a warning is no longer given to a push button with a similar name
+- Values containing the word "default" no longer make the app log in again
+
+### Changed
+- The app polls all values every 5 minutes while real-time updates work, and every 30 seconds when they do not
+
+### Removed
+- The "Polling interval" device setting, which had no effect
+
 ## [0.9.7] - 2026-12-27
 
 ### Fixed
