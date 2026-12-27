@@ -22,5 +22,8 @@
   },
   "0.9.7": {
     "en": "Turning on a dimmable light with the slider now always gives the level you chose, not sometimes 100%. The \"Set brightness\" flow card now changes the light itself."
+  },
+  "0.10.0": {
+    "en": "New flow card \"Press button\" holds a wireless button for up to 8 seconds, so flows can dim lights. Wireless devices show their signal strength, new connection settings are used at once, and flow cards now tell when a command failed. New device icons."
   }
 }

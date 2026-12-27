@@ -79,7 +79,7 @@ Both systems use the same IHC Controller hardware and SOAP API.
 git clone https://github.com/melmdk/io.github.melmdk.lk_ihc.git
 cd io.github.melmdk.lk_ihc
 npm install
-npx homey app run
+npx homey app install
 ```
 
 ## Setup

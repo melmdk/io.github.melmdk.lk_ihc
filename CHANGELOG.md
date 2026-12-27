@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 - Flow card "Press button" for push buttons: presses the chosen button on the IHC controller for 0.2 to 8 seconds, so a flow can dim up or down. The button is released again even if the controller does not answer the first time.
 - Signal strength for wireless lights, relays and push buttons, read from the controller every hour
