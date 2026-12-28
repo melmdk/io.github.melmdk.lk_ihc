@@ -1,12 +1,10 @@
 {
   "type": "number",
   "title": {
-    "en": "Signal",
-    "da": "Signal"
+    "en": "Signal"
   },
   "desc": {
-    "en": "Wireless signal at the IHC controller. Higher is better.",
-    "da": "Trådløst signal ved IHC-controlleren. Højere er bedre."
+    "en": "Wireless signal at the IHC controller. Higher is better."
   },
   "getable": true,
   "setable": false,

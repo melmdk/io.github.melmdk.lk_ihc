@@ -1,10 +1,10 @@
-# LK IHC Control for Homey
+# LK IHC for Homey
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 Native integration for **LK IHC (Intelligent House Control)** systems with Homey Pro.
 
-![LK IHC Control](assets/images/large.png)
+![LK IHC](assets/images/large.png)
 
 ## Compatibility
 
@@ -85,13 +85,13 @@ npx homey app install
 ## Setup
 
 1. **Configure App Settings**
-   - Go to Homey App Settings > LK IHC Control
+   - Go to Homey App Settings > LK IHC
    - Enter your IHC Controller URL (e.g., `http://192.168.1.100`)
    - Enter your IHC username and password
    - Click "Test Connection" to verify
 
 2. **Add Devices**
-   - Go to Devices > + > LK IHC Control
+   - Go to Devices > + > LK IHC
    - Select the device type you want to add
    - The app will automatically discover devices from your IHC project
    - Select devices from the list, or add manually using resource IDs
@@ -270,7 +270,7 @@ The device auto-setup logic and product ID mappings were informed by the **[Home
 This project is licensed under the **GNU General Public License v3.0** - see the [LICENSE](LICENSE) file for details.
 
 ```
-LK IHC Control for Homey
+LK IHC for Homey
 Copyright (C) 2026 Martin Lindberg Mogensen
 
 This program is free software: you can redistribute it and/or modify

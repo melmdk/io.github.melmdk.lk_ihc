@@ -1,11 +1,12 @@
 {
   "name": {
-    "en": "Push Button",
-    "da": "Trykknap"
+    "en": "Push Button"
   },
   "class": "button",
   "energy": {
-    "batteries": ["CR2032"]
+    "batteries": [
+      "CR2032"
+    ]
   },
   "capabilities": [
     "button_btn1",
@@ -17,8 +18,7 @@
   "capabilitiesOptions": {
     "alarm_battery": {
       "title": {
-        "en": "Low Battery",
-        "da": "Lavt batteri"
+        "en": "Low Battery"
       }
     }
   },
@@ -79,20 +79,17 @@
     {
       "type": "group",
       "label": {
-        "en": "Maintenance",
-        "da": "Vedligeholdelse"
+        "en": "Maintenance"
       },
       "children": [
         {
           "id": "resetBattery",
           "type": "checkbox",
           "label": {
-            "en": "Reset battery warning",
-            "da": "Nulstil batteriadvarsel"
+            "en": "Reset battery warning"
           },
           "hint": {
-            "en": "Check and save to clear the low battery warning after replacing the battery",
-            "da": "Markér og gem for at fjerne advarsel om lavt batteri efter batteriudskiftning"
+            "en": "Check and save to clear the low battery warning after replacing the battery"
           },
           "value": false
         }

@@ -1,6 +1,6 @@
 {
   "id": "io.github.melmdk.lk_ihc",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [
@@ -8,17 +8,27 @@
   ],
   "brandColor": "#0078D4",
   "name": {
-    "en": "LK IHC Control"
+    "en": "LK IHC"
   },
   "description": {
-    "en": "Native integration for LK IHC (Intelligent House Control) systems. Control dimmable lights, switches, and monitor sensors through your IHC Controller. Features automatic device discovery, real-time state updates, and full Flow support."
+    "en": "A new chapter for the smart home you already have in the walls"
   },
   "category": [
     "lights",
     "appliances"
   ],
   "tags": {
-    "en": ["ihc", "lk", "elko", "intelligent house control", "home automation", "lights", "dimmers", "switches", "sensors"]
+    "en": [
+      "ihc",
+      "lk",
+      "elko",
+      "intelligent house control",
+      "home automation",
+      "lights",
+      "dimmers",
+      "switches",
+      "sensors"
+    ]
   },
   "permissions": [],
   "images": {
@@ -38,12 +48,15 @@
       }
     ]
   },
-  "support": "mailto:martin@melm.dk",
-  "homeyCommunityTopicId": 0,
+  "support": "https://github.com/melmdk/io.github.melmdk.lk_ihc/issues",
   "api": {
     "testConnection": {
       "method": "POST",
       "path": "/test-connection"
     }
+  },
+  "source": "https://github.com/melmdk/io.github.melmdk.lk_ihc",
+  "bugs": {
+    "url": "https://github.com/melmdk/io.github.melmdk.lk_ihc/issues"
   }
 }

@@ -1,15 +1,12 @@
 {
   "title": {
-    "en": "Button long pressed",
-    "da": "Knap langt tryk"
+    "en": "Button long pressed"
   },
   "titleFormatted": {
-    "en": "Button [[button]] long pressed",
-    "da": "Knap [[button]] langt tryk"
+    "en": "Button [[button]] long pressed"
   },
   "hint": {
-    "en": "Triggers when a push button is held for more than 1 second",
-    "da": "Udloses nar en trykknap holdes nede i mere end 1 sekund"
+    "en": "Triggers when a push button is held for more than 1 second"
   },
   "args": [
     {
@@ -21,12 +18,10 @@
       "type": "autocomplete",
       "name": "button",
       "title": {
-        "en": "Button",
-        "da": "Knap"
+        "en": "Button"
       },
       "placeholder": {
-        "en": "Select button...",
-        "da": "Vælg knap..."
+        "en": "Select button..."
       }
     }
   ],
@@ -35,8 +30,7 @@
       "name": "button",
       "type": "number",
       "title": {
-        "en": "Button number",
-        "da": "Knap nummer"
+        "en": "Button number"
       },
       "example": 1
     }

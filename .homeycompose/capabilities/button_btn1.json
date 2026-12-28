@@ -1,8 +1,7 @@
 {
   "type": "boolean",
   "title": {
-    "en": "Button 1",
-    "da": "Knap 1"
+    "en": "Button 1"
   },
   "getable": true,
   "setable": false,

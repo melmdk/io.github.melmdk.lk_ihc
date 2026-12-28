@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "io.github.melmdk.lk_ihc",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [
@@ -9,10 +9,10 @@
   ],
   "brandColor": "#0078D4",
   "name": {
-    "en": "LK IHC Control"
+    "en": "LK IHC"
   },
   "description": {
-    "en": "Native integration for LK IHC (Intelligent House Control) systems. Control dimmable lights, switches, and monitor sensors through your IHC Controller. Features automatic device discovery, real-time state updates, and full Flow support."
+    "en": "A new chapter for the smart home you already have in the walls"
   },
   "category": [
     "lights",
@@ -49,13 +49,16 @@
       }
     ]
   },
-  "support": "mailto:martin@melm.dk",
-  "homeyCommunityTopicId": 0,
+  "support": "https://github.com/melmdk/io.github.melmdk.lk_ihc/issues",
   "api": {
     "testConnection": {
       "method": "POST",
       "path": "/test-connection"
     }
+  },
+  "source": "https://github.com/melmdk/io.github.melmdk.lk_ihc",
+  "bugs": {
+    "url": "https://github.com/melmdk/io.github.melmdk.lk_ihc/issues"
   },
   "flow": {
     "triggers": [
@@ -137,16 +140,13 @@
       },
       {
         "title": {
-          "en": "Button double pressed",
-          "da": "Knap dobbelt tryk"
+          "en": "Button double pressed"
         },
         "titleFormatted": {
-          "en": "Button [[button]] double pressed",
-          "da": "Knap [[button]] dobbelt tryk"
+          "en": "Button [[button]] double pressed"
         },
         "hint": {
-          "en": "Triggers when a push button is pressed twice within 500ms",
-          "da": "Udloses nar en trykknap trykkes to gange inden for 500ms"
+          "en": "Triggers when a push button is pressed twice within 500ms"
         },
         "args": [
           {
@@ -158,12 +158,10 @@
             "type": "autocomplete",
             "name": "button",
             "title": {
-              "en": "Button",
-              "da": "Knap"
+              "en": "Button"
             },
             "placeholder": {
-              "en": "Select button...",
-              "da": "Vælg knap..."
+              "en": "Select button..."
             }
           }
         ],
@@ -172,8 +170,7 @@
             "name": "button",
             "type": "number",
             "title": {
-              "en": "Button number",
-              "da": "Knap nummer"
+              "en": "Button number"
             },
             "example": 1
           }
@@ -182,16 +179,13 @@
       },
       {
         "title": {
-          "en": "Button long pressed",
-          "da": "Knap langt tryk"
+          "en": "Button long pressed"
         },
         "titleFormatted": {
-          "en": "Button [[button]] long pressed",
-          "da": "Knap [[button]] langt tryk"
+          "en": "Button [[button]] long pressed"
         },
         "hint": {
-          "en": "Triggers when a push button is held for more than 1 second",
-          "da": "Udloses nar en trykknap holdes nede i mere end 1 sekund"
+          "en": "Triggers when a push button is held for more than 1 second"
         },
         "args": [
           {
@@ -203,12 +197,10 @@
             "type": "autocomplete",
             "name": "button",
             "title": {
-              "en": "Button",
-              "da": "Knap"
+              "en": "Button"
             },
             "placeholder": {
-              "en": "Select button...",
-              "da": "Vælg knap..."
+              "en": "Select button..."
             }
           }
         ],
@@ -217,8 +209,7 @@
             "name": "button",
             "type": "number",
             "title": {
-              "en": "Button number",
-              "da": "Knap nummer"
+              "en": "Button number"
             },
             "example": 1
           }
@@ -227,16 +218,13 @@
       },
       {
         "title": {
-          "en": "Button pressed",
-          "da": "Knap trykket"
+          "en": "Button pressed"
         },
         "titleFormatted": {
-          "en": "Button [[button]] pressed",
-          "da": "Knap [[button]] trykket"
+          "en": "Button [[button]] pressed"
         },
         "hint": {
-          "en": "Triggers when a push button is pressed",
-          "da": "Udløses når en trykknap trykkes"
+          "en": "Triggers when a push button is pressed"
         },
         "args": [
           {
@@ -248,12 +236,10 @@
             "type": "autocomplete",
             "name": "button",
             "title": {
-              "en": "Button",
-              "da": "Knap"
+              "en": "Button"
             },
             "placeholder": {
-              "en": "Select button...",
-              "da": "Vælg knap..."
+              "en": "Select button..."
             }
           }
         ],
@@ -262,8 +248,7 @@
             "name": "button",
             "type": "number",
             "title": {
-              "en": "Button number",
-              "da": "Knap nummer"
+              "en": "Button number"
             },
             "example": 1
           }
@@ -400,16 +385,13 @@
     "actions": [
       {
         "title": {
-          "en": "Press button",
-          "da": "Tryk på knap"
+          "en": "Press button"
         },
         "titleFormatted": {
-          "en": "Press button [[button]] for [[seconds]] s",
-          "da": "Tryk på knap [[button]] i [[seconds]] s"
+          "en": "Press button [[button]] for [[seconds]] s"
         },
         "hint": {
-          "en": "Presses the button on the IHC controller as if you did it. A short press switches, a long press dims. It also starts flows with \"Button pressed\" for the same button, and a press of more than 3 seconds can store a scene in IHC.",
-          "da": "Trykker på knappen i IHC-controlleren, som om du selv gjorde det. Et kort tryk tænder eller slukker, et langt tryk dæmper. Det starter også flows med \"Knap trykket\" for samme knap, og et tryk på over 3 sekunder kan gemme et scenarie i IHC."
+          "en": "Presses the button on the IHC controller as if you did it. A short press switches, a long press dims. It also starts flows with \"Button pressed\" for the same button, and a press of more than 3 seconds can store a scene in IHC."
         },
         "args": [
           {
@@ -421,20 +403,17 @@
             "type": "autocomplete",
             "name": "button",
             "title": {
-              "en": "Button",
-              "da": "Knap"
+              "en": "Button"
             },
             "placeholder": {
-              "en": "Select button...",
-              "da": "Vælg knap..."
+              "en": "Select button..."
             }
           },
           {
             "type": "range",
             "name": "seconds",
             "title": {
-              "en": "Seconds",
-              "da": "Sekunder"
+              "en": "Seconds"
             },
             "min": 0.2,
             "max": 8,
@@ -742,8 +721,7 @@
     },
     {
       "name": {
-        "en": "Push Button",
-        "da": "Trykknap"
+        "en": "Push Button"
       },
       "class": "button",
       "energy": {
@@ -761,8 +739,7 @@
       "capabilitiesOptions": {
         "alarm_battery": {
           "title": {
-            "en": "Low Battery",
-            "da": "Lavt batteri"
+            "en": "Low Battery"
           }
         }
       },
@@ -823,20 +800,17 @@
         {
           "type": "group",
           "label": {
-            "en": "Maintenance",
-            "da": "Vedligeholdelse"
+            "en": "Maintenance"
           },
           "children": [
             {
               "id": "resetBattery",
               "type": "checkbox",
               "label": {
-                "en": "Reset battery warning",
-                "da": "Nulstil batteriadvarsel"
+                "en": "Reset battery warning"
               },
               "hint": {
-                "en": "Check and save to clear the low battery warning after replacing the battery",
-                "da": "Markér og gem for at fjerne advarsel om lavt batteri efter batteriudskiftning"
+                "en": "Check and save to clear the low battery warning after replacing the battery"
               },
               "value": false
             }
@@ -1002,8 +976,7 @@
     "button_btn1": {
       "type": "boolean",
       "title": {
-        "en": "Button 1",
-        "da": "Knap 1"
+        "en": "Button 1"
       },
       "getable": true,
       "setable": false,
@@ -1014,8 +987,7 @@
     "button_btn2": {
       "type": "boolean",
       "title": {
-        "en": "Button 2",
-        "da": "Knap 2"
+        "en": "Button 2"
       },
       "getable": true,
       "setable": false,
@@ -1026,8 +998,7 @@
     "button_btn3": {
       "type": "boolean",
       "title": {
-        "en": "Button 3",
-        "da": "Knap 3"
+        "en": "Button 3"
       },
       "getable": true,
       "setable": false,
@@ -1038,8 +1009,7 @@
     "button_btn4": {
       "type": "boolean",
       "title": {
-        "en": "Button 4",
-        "da": "Knap 4"
+        "en": "Button 4"
       },
       "getable": true,
       "setable": false,
@@ -1050,8 +1020,7 @@
     "button_btn5": {
       "type": "boolean",
       "title": {
-        "en": "Button 5",
-        "da": "Knap 5"
+        "en": "Button 5"
       },
       "getable": true,
       "setable": false,
@@ -1062,8 +1031,7 @@
     "button_btn6": {
       "type": "boolean",
       "title": {
-        "en": "Button 6",
-        "da": "Knap 6"
+        "en": "Button 6"
       },
       "getable": true,
       "setable": false,
@@ -1074,12 +1042,10 @@
     "measure_ihc_signal": {
       "type": "number",
       "title": {
-        "en": "Signal",
-        "da": "Signal"
+        "en": "Signal"
       },
       "desc": {
-        "en": "Wireless signal at the IHC controller. Higher is better.",
-        "da": "Trådløst signal ved IHC-controlleren. Højere er bedre."
+        "en": "Wireless signal at the IHC controller. Higher is better."
       },
       "getable": true,
       "setable": false,
