@@ -1,10 +1,13 @@
 # LK IHC for Homey
 
+> **Unofficial community app.** Not made, supported or endorsed by LK or Schneider Electric.
+> Names and logos belong to their owners and are used only to show what the app works with.
+
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 Native integration for **LK IHC (Intelligent House Control)** systems with Homey Pro.
 
-![LK IHC](assets/images/large.png)
+![LK IHC](assets/images/large.jpg)
 
 ## Compatibility
 
@@ -294,3 +297,8 @@ GNU General Public License for more details.
 **Martin Lindberg Mogensen**
 - Email: martin@melm.dk
 - GitHub: [@melmdk](https://github.com/melmdk)
+
+## Pictures
+
+Front picture: [Pexels](https://www.pexels.com/photo/cozy-living-room-with-dim-lighting-and-sofa-32145723/), used under the [Pexels License](https://www.pexels.com/license/).
+The device pictures are our own drawings.
