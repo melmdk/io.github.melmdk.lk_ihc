@@ -30,7 +30,7 @@ interface ValueWaiter {
 }
 
 interface RegisteredBatteryDevice {
-  sensorName: string;  // Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
+  sensorName: string;  // Name as it appears in IHC log (e.g., "Bathroom / Tryk 4 tast (Bathroom)")
   callback: BatteryUpdateCallback;
   /** What the device was last told; undefined until the first check */
   low?: boolean;
@@ -283,7 +283,7 @@ class IhcApp extends Homey.App {
   /**
    * Register a device for battery updates
    * @param deviceId - Unique device identifier
-   * @param sensorName - Name as it appears in IHC log (e.g., "Bathroom A / Tryk 4 tast (Bad)")
+   * @param sensorName - Name as it appears in IHC log (e.g., "Bathroom / Tryk 4 tast (Bathroom)")
    * @param callback - Told the battery status at the first check and when it changes
    */
   registerBatteryDevice(deviceId: string, sensorName: string, callback: BatteryUpdateCallback): void {
