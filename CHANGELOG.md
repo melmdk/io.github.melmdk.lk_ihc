@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.3] - 2027-01-02
+
+### Fixed
+- A dimmable light that is off now lights up when it is set to a level, such as 10%. The level alone did not turn it on, so the light is turned on first and set to the level a moment later.
+- The full level a light passes while it is turned on that way is not shown in Homey, where the slider could stay at 100%
+
 ## [0.10.1] - 2026-12-28
 
 ### Changed

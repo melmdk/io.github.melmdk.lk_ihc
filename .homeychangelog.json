@@ -31,5 +31,8 @@
   },
   "0.10.2": {
     "en": "New front picture and app icon. The texts now say clearly that this is an unofficial community app."
+  },
+  "0.10.3": {
+    "en": "A dimmable light that is off now lights up when you set it to a low level, such as 10%."
   }
 }

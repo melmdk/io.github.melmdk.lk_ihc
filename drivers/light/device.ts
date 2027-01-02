@@ -10,12 +10,19 @@ class LightDevice extends Homey.Device {
   private resourceId = 0;
   private dimmable = true;
   private lastOnState: boolean | null = null;
+  /** On at the controller, as last reported or written. Apart from lastOnState, which decides the triggers. */
+  private lit = false;
+  /** The write under way: writes to one light go out one at a time, in the order asked for */
+  private writing: Promise<void> = Promise.resolve();
+  /** While the light is turned on to get a level: the 100% it passes, kept from being shown */
+  private passing: { reported?: IhcValue; timer?: NodeJS.Timeout } | null = null;
 
   async onInit() {
     const data = this.getData() as IhcDeviceData;
     // The setting first: the user can change it, while the data stays as it was at pairing
     this.resourceId = this.getSetting('resourceId') || data.resourceId || 0;
     this.dimmable = this.getSetting('dimmable') ?? true;
+    this.lit = this.getCapabilityValue('onoff') === true;
 
     if (!this.resourceId) {
       this.setUnavailable('Resource ID not configured').catch((error) => this.error('Failed to mark the device unavailable:', error));
@@ -63,7 +70,7 @@ class LightDevice extends Homey.Device {
    * Listen for on/off and level requests.
    *
    * Moving the slider of a light that is off makes Homey request onoff and dim together.
-   * Handled apart, "on" writes 100 and races the chosen level, so they are taken as one.
+   * Handled apart, "on" races the chosen level and can win, so they are taken as one.
    */
   private registerListeners(): void {
     if (this.dimmable && this.hasCapability('dim')) {
@@ -90,29 +97,32 @@ class LightDevice extends Homey.Device {
       throw new Error('Not connected to IHC controller');
     }
 
-    let success: boolean;
+    // For dimmable lights, set 0 or 100. For non-dimmable lights, set boolean
+    await this.inOrder(() => this.write(this.dimmable
+      ? { type: 'integer', value: value ? 100 : 0 }
+      : { type: 'boolean', value }, 'Failed to set light state'));
+  }
 
-    if (this.dimmable) {
-      // For dimmable lights, set 0 or 100
-      success = await app.api.setResourceValue(this.resourceId, {
-        type: 'integer',
-        value: value ? 100 : 0,
-      });
-    } else {
-      // For non-dimmable lights, set boolean
-      success = await app.api.setResourceValue(this.resourceId, {
-        type: 'boolean',
-        value,
-      });
-    }
+  /** Run `task` after the writes already asked for, whether they succeeded or not */
+  private inOrder(task: () => Promise<void>): Promise<void> {
+    const run = this.writing.then(task);
+    this.writing = run.catch(() => undefined); // the caller of `run` gets the failure
+    return run;
+  }
 
-    if (!success) {
-      throw new Error('Failed to set light state');
+  /** Write a value to the light, and remember whether that leaves it on */
+  private async write(value: Extract<IhcValue, { type: 'integer' | 'boolean' }>, failure: string): Promise<void> {
+    if (!(await (this.homey.app as any).api.setResourceValue(this.resourceId, value))) {
+      throw new Error(failure);
     }
+    this.lit = value.type === 'boolean' ? value.value : value.value > 0;
   }
 
   /**
-   * Handle dim capability change
+   * Handle dim capability change.
+   *
+   * A dimmer that is off takes a level without lighting up, so it is turned on first.
+   * It can miss a level sent right after, so that waits a moment.
    */
   private async onCapabilityDim(value: number): Promise<void> {
     const app = this.homey.app as any;
@@ -125,17 +135,46 @@ class LightDevice extends Homey.Device {
     // Convert Homey 0-1 to IHC 0-100
     const brightness = Math.round(value * 100);
 
-    const success = await app.api.setResourceValue(this.resourceId, {
-      type: 'integer',
-      value: brightness,
+    await this.inOrder(async () => {
+      if (this.lit || brightness === 0 || brightness === 100) {
+        await this.write({ type: 'integer', value: brightness }, 'Failed to set brightness');
+        return;
+      }
+      this.forgetPassing();
+      const passing: NonNullable<typeof this.passing> = {};
+      this.passing = passing;
+      try {
+        await this.write({ type: 'integer', value: 100 }, 'Failed to set brightness');
+        await new Promise<void>((resolve) => {
+          this.homey.setTimeout(resolve, DEFAULTS.TURN_ON_TIME);
+        });
+        await this.write({ type: 'integer', value: brightness }, 'Failed to set brightness');
+      } catch (error) {
+        this.showPassing(passing);
+        throw error;
+      }
+      if (this.passing === passing) {
+        passing.timer = this.homey.setTimeout(() => this.showPassing(passing), DEFAULTS.LEVEL_REPORT_TIMEOUT);
+      }
     });
-
-    if (!success) {
-      throw new Error('Failed to set brightness');
-    }
 
     // Also update onoff based on brightness
     await this.setCapabilityValue('onoff', brightness > 0).catch(this.error);
+  }
+
+  /** Stop waiting for the level to be reported */
+  private forgetPassing(): void {
+    if (this.passing?.timer) this.homey.clearTimeout(this.passing.timer);
+    this.passing = null;
+  }
+
+  /** The level did not follow: show the 100% that was reported, if any */
+  private showPassing(passing: NonNullable<typeof this.passing>): void {
+    if (this.passing !== passing) return;
+    this.forgetPassing();
+    if (passing.reported) {
+      this.updateFromValue(passing.reported).catch((error) => this.error('Failed to show the level:', error));
+    }
   }
 
   /**
@@ -184,6 +223,15 @@ class LightDevice extends Homey.Device {
     let isOn: boolean;
 
     if (value.type === 'integer') {
+      if (this.passing && value.value === 100) {
+        this.passing.reported = value;
+        return;
+      }
+      if (this.passing && value.value === 0) {
+        this.passing.reported = undefined; // turned off since: that 100% is no longer true
+      } else {
+        this.forgetPassing();
+      }
       const brightness = value.value / 100;
       isOn = value.value > 0;
       await this.setCapabilityValue('dim', brightness).catch(this.error);
@@ -194,6 +242,8 @@ class LightDevice extends Homey.Device {
     } else {
       return;
     }
+
+    this.lit = isOn;
 
     // Fire triggers on state change
     if (this.lastOnState !== null && this.lastOnState !== isOn) {
@@ -245,6 +295,7 @@ class LightDevice extends Homey.Device {
   }
 
   async onDeleted() {
+    this.forgetPassing();
     const app = this.homey.app as any;
     app.unregisterDevice(this.getData().id);
     app.unregisterAirlinkDevice(this.getData().id);

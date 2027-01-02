@@ -31,6 +31,8 @@ export const DEFAULTS = {
   STATUS_CHECK_INTERVAL: 60 * 60 * 1000, // battery and signal, every hour
   STATUS_CHECK_DELAY: 5000, // after a device registers, so that devices starting together share one check
   SETTINGS_DELAY: 1000, // the settings page saves address, username and password one by one
+  TURN_ON_TIME: 100, // between turning a dimmer on and setting its level: it can miss a level sent at once
+  LEVEL_REPORT_TIMEOUT: 2000, // for the chosen level to be reported after a light is turned on for it
   REQUEST_TIMEOUT: 30000, // 30 seconds
   NOTIFICATION_TIMEOUT: 10, // 10 seconds for long-polling (matches Python SDK)
   NOTIFICATION_MAX_ERRORS: 5, // failed long-polls in a row before reconnecting
